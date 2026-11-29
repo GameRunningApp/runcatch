@@ -1,0 +1,242 @@
+# 여러 폰에서 같은 닉네임 · 이메일로 가입하지 못하게 하는 회원 등록 API
+"""회원 등록 API. 닉네임 · 이메일이 서버 전체에서 겹치지 않게 한다."""
+import uuid
+
+import pymysql
+from fastapi import APIRouter, HTTPException
+from config import now_kst
+from db import db_cursor
+from models import UserCreate, NicknameUpdate
+
+router = APIRouter()
+
+# 앱 SignUpActivity가 이 detail 값으로 어느 칸이 중복인지 구분한다
+USER_ID_TAKEN = "user_id_taken"
+NICKNAME_TAKEN = "nickname_taken"
+MAIL_TAKEN = "mail_taken"
+
+
+@router.post("/users", status_code=201)
+def create_user(user: UserCreate):
+    # 내부 사용자 식별자는 서버에서 UUID로 자동 생성
+    user_id = uuid.uuid4().hex
+
+    try:
+        with db_cursor() as cur:
+            cur.execute(
+                "SELECT user_id, nickname, mail FROM `user` WHERE nickname = %s OR mail = %s",
+                (user.nickname, user.mail),
+            )
+            rows = cur.fetchall()
+
+            # 닉네임과 이메일 중복 여부 확인
+            if any(row["nickname"] == user.nickname for row in rows):
+                raise HTTPException(status_code=409, detail=NICKNAME_TAKEN)
+
+            if any(row["mail"] == user.mail for row in rows):
+                raise HTTPException(status_code=409, detail=MAIL_TAKEN)
+
+            cur.execute(
+                "INSERT INTO `user` (user_id, nickname, mail, created_at) VALUES (%s, %s, %s, %s)",
+                (user_id, user.nickname, user.mail, now_kst()),
+            )
+
+    except pymysql.err.IntegrityError as error:
+        error_message = str(error)
+
+        # 동시 가입 등으로 발생한 DB 중복 오류 처리
+        if "uq_user_nickname" in error_message:
+            detail = NICKNAME_TAKEN
+        elif "mail" in error_message:
+            detail = MAIL_TAKEN
+        else:
+            detail = USER_ID_TAKEN
+
+        raise HTTPException(status_code=409, detail=detail) from error
+
+    return {
+        "user_id": user_id,
+        "nickname": user.nickname,
+    }
+
+@router.put("/users/{user_id}/nickname")
+def update_nickname(user_id: str, nickname_data: NicknameUpdate):
+    try:
+        with db_cursor() as cur:
+            # 사용자 존재 여부 확인
+            cur.execute(
+                "SELECT user_id FROM `user` WHERE user_id = %s",
+                (user_id,),
+            )
+            if cur.fetchone() is None:
+                raise HTTPException(status_code=404, detail="user_not_found")
+
+            # 다른 사용자의 닉네임과 중복되는지 확인
+            cur.execute(
+                "SELECT user_id FROM `user` WHERE nickname = %s AND user_id != %s",
+                (nickname_data.nickname, user_id),
+            )
+            if cur.fetchone() is not None:
+                raise HTTPException(status_code=409, detail=NICKNAME_TAKEN)
+
+            # 닉네임만 변경
+            cur.execute(
+                "UPDATE `user` SET nickname = %s WHERE user_id = %s",
+                (nickname_data.nickname, user_id),
+            )
+
+    except pymysql.err.IntegrityError as error:
+        raise HTTPException(status_code=409, detail=NICKNAME_TAKEN) from error
+
+    return {
+        "user_id": user_id,
+        "nickname": nickname_data.nickname,
+    }
+
+
+@router.delete("/users/{user_id}")
+def delete_user(user_id: str):
+    """
+    회원 탈퇴 API.
+
+    [테스트용] 현재 인증 없이 user_id만으로 삭제한다.
+    정식 출시 전 반드시 서버 인증을 적용해야 한다.
+    """
+
+    try:
+        with db_cursor() as cur:
+            # 1. 사용자 존재 여부 확인 및 행 잠금
+            cur.execute(
+                "SELECT user_id FROM `user` WHERE user_id = %s FOR UPDATE",
+                (user_id,),
+            )
+            if cur.fetchone() is None:
+                raise HTTPException(status_code=404, detail="user_not_found")
+
+            # 2. 사용자가 속한 그룹 정보 조회
+            cur.execute(
+                """
+                SELECT group_id, group_month
+                FROM community_group_member
+                WHERE user_id = %s
+                FOR UPDATE
+                """,
+                (user_id,),
+            )
+            memberships = cur.fetchall()
+
+            # 3. 사용자가 작성한 리액션 삭제
+            cur.execute(
+                "DELETE FROM run_reaction WHERE user_id = %s",
+                (user_id,),
+            )
+
+            # 4. 사용자의 러닝 기록에 연결된 리액션 삭제
+            cur.execute(
+                """
+                DELETE FROM run_reaction
+                WHERE running_number IN (
+                    SELECT running_number
+                    FROM running_record
+                    WHERE user_id = %s
+                )
+                """,
+                (user_id,),
+            )
+
+            # 5. 사용자가 작성한 응원 삭제
+            cur.execute(
+                "DELETE FROM run_cheer WHERE user_id = %s",
+                (user_id,),
+            )
+
+            # 6. 사용자의 러닝 기록에 연결된 응원 삭제
+            cur.execute(
+                """
+                DELETE FROM run_cheer
+                WHERE running_number IN (
+                    SELECT running_number
+                    FROM running_record
+                    WHERE user_id = %s
+                )
+                """,
+                (user_id,),
+            )
+
+            # 7. 러닝 기록 삭제
+            cur.execute(
+                "DELETE FROM running_record WHERE user_id = %s",
+                (user_id,),
+            )
+
+            # 8. 보유 캐릭터 삭제
+            cur.execute(
+                "DELETE FROM user_character WHERE user_id = %s",
+                (user_id,),
+            )
+
+            # 9. 그룹 멤버십 삭제
+            cur.execute(
+                "DELETE FROM community_group_member WHERE user_id = %s",
+                (user_id,),
+            )
+
+            # 10. 영향을 받은 그룹의 인원수 갱신
+            for membership in memberships:
+                group_id = membership["group_id"]
+                group_month = membership["group_month"]
+
+                cur.execute(
+                    """
+                    SELECT COUNT(*) AS member_count
+                    FROM community_group_member
+                    WHERE group_id = %s AND group_month = %s
+                    """,
+                    (group_id, group_month),
+                )
+                member_count = cur.fetchone()["member_count"]
+
+                if member_count == 0:
+                    # 마지막 멤버가 탈퇴한 그룹은 레이드와 그룹 삭제
+                    cur.execute(
+                        """
+                        DELETE FROM community_raid
+                        WHERE group_id = %s AND group_month = %s
+                        """,
+                        (group_id, group_month),
+                    )
+
+                    cur.execute(
+                        """
+                        DELETE FROM community_group
+                        WHERE group_id = %s AND group_month = %s
+                        """,
+                        (group_id, group_month),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        UPDATE community_group
+                        SET member_count = %s
+                        WHERE group_id = %s AND group_month = %s
+                        """,
+                        (member_count, group_id, group_month),
+                    )
+
+            # 11. 서버 사용자 정보 삭제
+            cur.execute(
+                "DELETE FROM `user` WHERE user_id = %s",
+                (user_id,),
+            )
+
+    except pymysql.err.IntegrityError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="user_delete_conflict",
+        ) from error
+
+    return {
+        "success": True,
+        "user_id": user_id,
+        "message": "user_deleted",
+    }
