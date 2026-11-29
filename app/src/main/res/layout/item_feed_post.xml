@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 커뮤니티 피드 카드 1개: 같은 그룹 러너의 러닝 기록 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/feedPostCard"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginTop="10dp"
@@ -67,6 +68,7 @@
 
     <!-- 거리 | 시간 | 페이스 -->
     <LinearLayout
+        android:id="@+id/feedRecordContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
@@ -129,27 +131,49 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/feedClapChip"
-            style="@style/ReactionChip"
-            android:text="👏 0" />
-
-        <TextView
-            android:id="@+id/feedFireChip"
-            style="@style/ReactionChip"
-            android:layout_marginStart="6dp"
-            android:text="🔥 0" />
-
-        <TextView
-            android:id="@+id/feedMuscleChip"
-            style="@style/ReactionChip"
-            android:layout_marginStart="6dp"
-            android:text="💪 0" />
-
-        <View
+        <HorizontalScrollView
+            android:id="@+id/feedReactionScroll"
             android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/feedReactionRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/feedClapChip"
+                    style="@style/ReactionChip"
+                    android:text="👏 0" />
+
+                <TextView
+                    android:id="@+id/feedFireChip"
+                    style="@style/ReactionChip"
+                    android:layout_marginStart="6dp"
+                    android:text="🔥 0" />
+
+                <TextView
+                    android:id="@+id/feedMuscleChip"
+                    style="@style/ReactionChip"
+                    android:layout_marginStart="6dp"
+                    android:text="💪 0" />
+
+                <TextView
+                    android:id="@+id/feedAddReactionChip"
+                    style="@style/ReactionChip"
+                    android:layout_marginStart="6dp"
+                    android:contentDescription="이모지 반응 추가"
+                    android:text="＋"
+                    android:textColor="@color/text_secondary" />
+
+            </LinearLayout>
+        </HorizontalScrollView>
 
         <TextView
             android:id="@+id/feedCheerButton"
