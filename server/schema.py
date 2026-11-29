@@ -1,3 +1,4 @@
+
 # main.py 맨 아래에서 import 시 바로 실행되던 테이블 생성 코드를 init_schema()로 옮김
 #   DB 연결 작업에서 `user` 테이블 추가
 """테이블 생성과 캐릭터 초기 데이터. 서버 시작 시(main.lifespan) 한 번 실행한다."""
@@ -26,16 +27,47 @@ def init_schema():
             cur.execute("DROP TABLE IF EXISTS running_record")
             cur.execute("DELETE FROM schema_version")
             cur.execute("INSERT INTO schema_version (version) VALUES (%s)", (SCHEMA_VERSION,))
-        # 회원 (앱 회원가입 시 POST /users로 등록). user_id는 앱 닉네임
+
+        # 회원 (앱 회원가입 시 POST /users로 등록)
+        # user_id는 내부 식별자, nickname은 앱 화면에 표시할 닉네임
         # 여러 폰에서 같은 닉네임 · 이메일로 가입해 서버 데이터가 섞이지 않도록 중복을 막는 용도.
         # TODO(인증): 비밀번호 · 토큰은 아직 없음 (비밀번호는 앱 로컬 DB에만 해시로 저장)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS `user` (
                 user_id    VARCHAR(100) PRIMARY KEY,
+                nickname   VARCHAR(10)  NOT NULL,
                 mail       VARCHAR(255) NOT NULL UNIQUE,
-                created_at DATETIME     NOT NULL
+                created_at DATETIME     NOT NULL,
+                UNIQUE KEY uq_user_nickname (nickname)
             )
         """)
+        # 기존 DB에도 nickname 컬럼을 추가하고, 기존 user_id를 초기 닉네임으로 사용
+        cur.execute("SHOW COLUMNS FROM `user` LIKE 'nickname'")
+        nickname_column = cur.fetchone()
+        if nickname_column is None:
+            cur.execute(
+                "ALTER TABLE `user` ADD COLUMN nickname VARCHAR(10) NULL AFTER user_id"
+            )
+        # 기존 사용자에게 닉네임이 없는 경우에만 기존 user_id를 복사
+        cur.execute(
+            "UPDATE `user` SET nickname = user_id WHERE nickname IS NULL"
+        )
+        # 닉네임은 반드시 입력되어야 하도록 설정
+        cur.execute(
+            "ALTER TABLE `user` MODIFY COLUMN nickname VARCHAR(10) NOT NULL"
+        )
+        # 기존 테이블에 닉네임 UNIQUE 인덱스가 없을 때만 추가
+        cur.execute("SHOW INDEX FROM `user`")
+        user_indexes = cur.fetchall()
+        has_nickname_unique = any(
+            index["Column_name"] == "nickname"
+            and index["Non_unique"] == 0
+            for index in user_indexes
+        )
+        if not has_nickname_unique:
+            cur.execute(
+                "ALTER TABLE `user` ADD UNIQUE KEY uq_user_nickname (nickname)"
+            )
         # 앱 running_record와 같은 구조 (GPS 경로는 받지 않음)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS running_record (

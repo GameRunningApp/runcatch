@@ -13,8 +13,10 @@ import androidx.credentials.CredentialManagerCallback;
 import androidx.credentials.CustomCredential;
 import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.ClearCredentialStateRequest;
 
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
@@ -180,6 +182,38 @@ public final class SocialLogin {
         }
     }
 
+
+    /**
+     * 카카오 로그아웃
+     * 카카오 계정 연결은 유지하고 현재 앱의 로그인 토큰만 로그아웃한다.
+     */
+    public static void logoutFromKakao(Activity activity, Runnable onComplete) {
+        if (!isKakaoConfigured()) {
+            onComplete.run();
+            return;
+        }
+
+        // 앱 재실행 후에도 로그아웃할 수 있도록 SDK 초기화 확인
+        if (!kakaoInitialized) {
+            KakaoSdk.init(
+                    activity.getApplicationContext(),
+                    BuildConfig.KAKAO_NATIVE_APP_KEY
+            );
+            kakaoInitialized = true;
+        }
+
+        UserApiClient.getInstance().logout(error -> {
+            if (error != null) {
+                Log.w(TAG, "카카오 로그아웃 처리 중 오류", error);
+            }
+
+            // 카카오 로그아웃 결과와 관계없이 앱의 로그아웃은 진행
+            onComplete.run();
+            return Unit.INSTANCE;
+        });
+    }
+
+
     // ===== 구글 =====
 
     public static boolean isGoogleConfigured() {
@@ -241,4 +275,34 @@ public final class SocialLogin {
             callback.onFailure("지원하지 않는 로그인 정보예요");
         }
     }
+
+
+    /**
+     * 구글 로그아웃
+     * Credential Manager에 저장된 앱의 인증 상태를 초기화한다.
+     * Google 계정 자체나 기기의 Google 계정은 삭제하지 않는다.
+     */
+    public static void logoutFromGoogle(Activity activity, Runnable onComplete) {
+        CredentialManager credentialManager = CredentialManager.create(activity);
+
+        credentialManager.clearCredentialStateAsync(
+                new ClearCredentialStateRequest(),
+                new CancellationSignal(),
+                ContextCompat.getMainExecutor(activity),
+                new CredentialManagerCallback<Void, ClearCredentialException>() {
+                    @Override
+                    public void onResult(Void result) {
+                        onComplete.run();
+                    }
+
+                    @Override
+                    public void onError(ClearCredentialException e) {
+                        Log.w(TAG, "구글 인증 상태 초기화 중 오류", e);
+
+                        // 인증 상태 초기화에 실패해도 RUNCATCH 앱 로그아웃은 진행
+                        onComplete.run();
+                    }
+                });
+    }
+
 }

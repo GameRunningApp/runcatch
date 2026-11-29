@@ -1374,8 +1374,9 @@ def join_monthly_group(
     월중 참가 신청자를 기존 그룹에 배정한다.
 
     - 유효 러닝 기록이 3회 이상인 사용자만 참가 가능
-    - 가장 유사한 기존 그룹에 배정
-    - 모든 그룹이 가득 찬 경우 새 그룹 생성
+    - 기존 그룹이 있으면 가장 유사한 그룹에 배정
+    - 기존 그룹이 모두 가득 찬 경우 새 그룹 생성
+    - 그룹이 하나도 없으면 첫 번째 그룹 생성
     - 기존 그룹원은 재배정하지 않음
     """
 
@@ -1439,14 +1440,14 @@ def join_monthly_group(
             if history is None:
                 raise ValueError("해당 월에 성공한 그룹핑 이력이 없습니다.")
 
-            # 5. 기존 그룹과 그룹원 조회
+            # 5. 해당 월의 기존 그룹 조회
             groups = fetch_current_month_groups(
                 cur,
                 group_month,
             )
 
-            if not groups:
-                raise ValueError("해당 월에 생성된 그룹이 없습니다.")
+            # 기존 그룹이 없을 수도 있으므로
+            # 여기서 바로 오류를 발생시키지 않는다.
 
             # 6. 기존 그룹원과 신청자의 특징값 조회
             existing_user_ids = [
@@ -1455,9 +1456,11 @@ def join_monthly_group(
                 for member in group["members"]
             ]
 
-            all_user_ids = list(dict.fromkeys(
-                existing_user_ids + [user_id]
-            ))
+            all_user_ids = list(
+                dict.fromkeys(
+                    existing_user_ids + [user_id]
+                )
+            )
 
             user_features = fetch_midmonth_user_features(
                 cur,
@@ -1486,84 +1489,13 @@ def join_monthly_group(
                 "average_pace": float(applicant["average_pace"]),
             }
 
-            # 8. 가장 유사한 기존 그룹 선택
-            selected_group = select_best_group(
-                applicant_features,
-                groups,
-                user_features,
-            )
-
-            # 9. 기존 그룹에 빈자리가 있지만
-            # 비교 가능한 그룹이 없다면 새 그룹을 만들지 않는다.
-            has_available_group = any(
-                group["member_count"] < MAX_GROUP_SIZE
-                for group in groups
-            )
-
-            if selected_group is None and has_available_group:
-                raise ValueError(
-                    "비교 가능한 기존 그룹이 없어 참가자를 배정할 수 없습니다."
-                )
-
             now = datetime.now(KST).replace(tzinfo=None)
 
-            # 10. 기존 그룹에 배정
-            if selected_group is not None:
+            # 8. 기존 그룹이 하나도 없는 경우
+            # 첫 번째 그룹을 생성한다.
+            if not groups:
 
-                group_id = selected_group["group_id"]
-
-                cur.execute(
-                    """
-                    UPDATE community_group
-                    SET member_count = member_count + 1
-                    WHERE group_id = %s
-                      AND group_month = %s
-                      AND member_count < %s
-                    """,
-                    (
-                        group_id,
-                        group_month,
-                        MAX_GROUP_SIZE,
-                    ),
-                )
-
-                if cur.rowcount != 1:
-                    raise ValueError("그룹 정원을 변경할 수 없습니다.")
-
-                cur.execute(
-                    """
-                    INSERT INTO community_group_member (
-                        group_id,
-                        user_id,
-                        group_month,
-                        assigned_at
-                    )
-                    VALUES (%s, %s, %s, %s)
-                    """,
-                    (
-                        group_id,
-                        user_id,
-                        group_month,
-                        now,
-                    ),
-                )
-
-                result = {
-                    "user_id": user_id,
-                    "group_id": group_id,
-                    "group_number": selected_group["group_number"],
-                    "member_count": selected_group["member_count"] + 1,
-                    "created_new_group": False,
-                    "status": "SUCCESS",
-                }
-
-            # 11. 모든 기존 그룹이 가득 찬 경우 새 그룹 생성
-            else:
-
-                group_number = max(
-                    group["group_number"]
-                    for group in groups
-                ) + 1
+                group_number = 1
 
                 cur.execute(
                     """
@@ -1604,7 +1536,7 @@ def join_monthly_group(
                     ),
                 )
 
-                # 실제 그룹 개수를 다시 조회한다.
+                # 실제 그룹 개수를 조회한다.
                 cur.execute(
                     """
                     SELECT COUNT(*) AS group_count
@@ -1616,7 +1548,7 @@ def join_monthly_group(
 
                 new_group_count = cur.fetchone()["group_count"]
 
-                # 가장 최근 성공 이력의 그룹 개수 갱신
+                # 성공 이력의 그룹 개수를 갱신한다.
                 cur.execute(
                     """
                     UPDATE community_grouping_history
@@ -1638,6 +1570,161 @@ def join_monthly_group(
                     "created_new_group": True,
                     "status": "SUCCESS",
                 }
+
+            else:
+
+                # 9. 기존 그룹이 있는 경우
+                # 가장 유사한 그룹을 선택한다.
+                selected_group = select_best_group(
+                    applicant_features,
+                    groups,
+                    user_features,
+                )
+
+                # 기존 그룹에 빈자리가 있지만
+                # 비교 가능한 그룹이 없다면 배정하지 않는다.
+                has_available_group = any(
+                    group["member_count"] < MAX_GROUP_SIZE
+                    for group in groups
+                )
+
+                if selected_group is None and has_available_group:
+                    raise ValueError(
+                        "비교 가능한 기존 그룹이 없어 참가자를 배정할 수 없습니다."
+                    )
+
+                # 10. 기존 그룹에 배정
+                if selected_group is not None:
+
+                    group_id = selected_group["group_id"]
+
+                    cur.execute(
+                        """
+                        UPDATE community_group
+                        SET member_count = member_count + 1
+                        WHERE group_id = %s
+                          AND group_month = %s
+                          AND member_count < %s
+                        """,
+                        (
+                            group_id,
+                            group_month,
+                            MAX_GROUP_SIZE,
+                        ),
+                    )
+
+                    if cur.rowcount != 1:
+                        raise ValueError("그룹 정원을 변경할 수 없습니다.")
+
+                    cur.execute(
+                        """
+                        INSERT INTO community_group_member (
+                            group_id,
+                            user_id,
+                            group_month,
+                            assigned_at
+                        )
+                        VALUES (%s, %s, %s, %s)
+                        """,
+                        (
+                            group_id,
+                            user_id,
+                            group_month,
+                            now,
+                        ),
+                    )
+
+                    result = {
+                        "user_id": user_id,
+                        "group_id": group_id,
+                        "group_number": selected_group["group_number"],
+                        "member_count": selected_group["member_count"] + 1,
+                        "created_new_group": False,
+                        "status": "SUCCESS",
+                    }
+
+                # 11. 모든 기존 그룹이 가득 찬 경우
+                # 새로운 그룹을 생성한다.
+                else:
+
+                    group_number = max(
+                        group["group_number"]
+                        for group in groups
+                    ) + 1
+
+                    cur.execute(
+                        """
+                        INSERT INTO community_group (
+                            history_id,
+                            group_month,
+                            group_number,
+                            member_count,
+                            created_at
+                        )
+                        VALUES (%s, %s, %s, 1, %s)
+                        """,
+                        (
+                            history["history_id"],
+                            group_month,
+                            group_number,
+                            now,
+                        ),
+                    )
+
+                    group_id = cur.lastrowid
+
+                    cur.execute(
+                        """
+                        INSERT INTO community_group_member (
+                            group_id,
+                            user_id,
+                            group_month,
+                            assigned_at
+                        )
+                        VALUES (%s, %s, %s, %s)
+                        """,
+                        (
+                            group_id,
+                            user_id,
+                            group_month,
+                            now,
+                        ),
+                    )
+
+                    # 실제 그룹 개수를 조회한다.
+                    cur.execute(
+                        """
+                        SELECT COUNT(*) AS group_count
+                        FROM community_group
+                        WHERE group_month = %s
+                        """,
+                        (group_month,),
+                    )
+
+                    new_group_count = cur.fetchone()["group_count"]
+
+                    # 성공 이력의 그룹 개수를 갱신한다.
+                    cur.execute(
+                        """
+                        UPDATE community_grouping_history
+                        SET group_count = %s
+                        WHERE history_id = %s
+                          AND status = 'SUCCESS'
+                        """,
+                        (
+                            new_group_count,
+                            history["history_id"],
+                        ),
+                    )
+
+                    result = {
+                        "user_id": user_id,
+                        "group_id": group_id,
+                        "group_number": group_number,
+                        "member_count": 1,
+                        "created_new_group": True,
+                        "status": "SUCCESS",
+                    }
 
         # 12. 모든 변경 사항 확정
         conn.commit()

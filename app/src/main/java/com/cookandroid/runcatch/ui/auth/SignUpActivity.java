@@ -106,52 +106,73 @@ public class SignUpActivity extends BaseActivity {
             return;
         }
 
-        // 닉네임이 user_id가 된다. 이 폰의 user 테이블에서 먼저 확인
+        // 이 폰의 user 테이블에서 이메일 중복 확인
         RunCatchDbHelper db = RunCatchDbHelper.getInstance(this);
         if (db.isMailTaken(email)) {
             showError(emailEditText, "이미 가입된 이메일입니다");
-            return;
-        }
-        if (db.isUserIdTaken(nickname)) {
-            showError(nicknameEditText, "이미 사용 중인 닉네임입니다");
             return;
         }
 
         // 다른 폰과 닉네임 · 이메일이 겹치면 서버 데이터가 섞이므로 서버(POST /users)에 먼저 등록
         signUpButton.setEnabled(false);
         new Thread(() -> {
-            String error = registerOnServer(nickname, email);
+            RegistrationResult result = registerOnServer(nickname, email);
+
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 signUpButton.setEnabled(true);
-                if (error != null) {
-                    showServerError(error);
+
+                if (result.error != null) {
+                    showServerError(result.error);
                     return;
                 }
-                finishSignUp(db, nickname, email, password);
+
+                finishSignUp(db, result.userId, nickname, email, password);
             });
         }).start();
     }
 
-    // @return 성공하면 null, 실패하면 서버 detail(user_id_taken, mail_taken) 또는 "network"
-    private String registerOnServer(String nickname, String email) {
+    // @return 성공하면 user_id 반환, 실패하면 서버 detail(nickname_taken, mail_taken) 또는 "network"
+// 서버 회원 등록 결과
+    private static class RegistrationResult {
+        final String userId;
+        final String error;
+
+        RegistrationResult(String userId, String error) {
+            this.userId = userId;
+            this.error = error;
+        }
+    }
+
+    // 서버에서 내부 user_id를 생성하고 반환한다
+    private RegistrationResult registerOnServer(String nickname, String email) {
         try {
             JSONObject body = new JSONObject();
-            body.put("user_id", nickname);
+            body.put("nickname", nickname);
             body.put("mail", email);
-            RunCatchApi.post("/users", body);
-            return null;
+
+            JSONObject response = RunCatchApi.post("/users", body);
+
+            return new RegistrationResult(
+                    response.getString("user_id"),
+                    null
+            );
+
         } catch (RunCatchApi.ApiException e) {
             Log.e("SignUpActivity", "서버 회원 등록 실패: " + e.code, e);
-            return e.code == 409 ? e.getMessage() : "network";
+            return new RegistrationResult(
+                    null,
+                    e.code == 409 ? e.getMessage() : "network"
+            );
+
         } catch (Exception e) {
             Log.e("SignUpActivity", "서버 회원 등록 실패", e);
-            return "network";
+            return new RegistrationResult(null, "network");
         }
     }
 
     private void showServerError(String error) {
-        if ("user_id_taken".equals(error)) {
+        if ("nickname_taken".equals(error)) {
             showError(nicknameEditText, "이미 사용 중인 닉네임입니다");
         } else if ("mail_taken".equals(error)) {
             showError(emailEditText, "이미 가입된 이메일입니다");
@@ -161,8 +182,8 @@ public class SignUpActivity extends BaseActivity {
     }
 
     // 서버 등록이 끝난 뒤 이 폰의 user 테이블에 저장 (비밀번호는 로컬에만 해시로 저장)
-    private void finishSignUp(RunCatchDbHelper db, String nickname, String email, String password) {
-        if (!db.insertUser(email, nickname, password)) {
+    private void finishSignUp(RunCatchDbHelper db, String userId, String nickname, String email, String password) {
+        if (!db.insertUser(email, userId, nickname, password)) {
             Toast.makeText(this, "회원가입에 실패했습니다", Toast.LENGTH_SHORT).show();
             return;
         }

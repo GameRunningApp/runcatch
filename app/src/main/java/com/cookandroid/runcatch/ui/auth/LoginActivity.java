@@ -58,6 +58,16 @@ public class LoginActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // 기존 로그인 세션 확인
+        String savedUserId = Session.userId(this);
+        if (savedUserId != null && !savedUserId.trim().isEmpty()) {
+            Intent intent = new Intent(LoginActivity.this, MainActivity.class);
+            startActivity(intent);
+            finish();
+            return;
+        }
+
         setContentView(R.layout.activity_login);
 
         applyInputScreenInsets(R.id.rootLayout);
@@ -130,17 +140,21 @@ public class LoginActivity extends BaseActivity {
             Toast.makeText(this, "이메일 또는 비밀번호가 올바르지 않습니다", Toast.LENGTH_SHORT).show();
             return;
         }
-        goHome(userId);
+        goHome(userId, Session.PROVIDER_EMAIL);
     }
 
-    /** 로그인 성공 (이메일 · 카카오 · 구글 공통) → 세션 저장 후 홈으로 */
-    private void goHome(String userId) {
-        Session.login(this, userId);
+
+    /**
+     * 로그인 성공 → 사용자 ID와 로그인 제공자를 세션에 저장 후 홈으로
+     */
+    private void goHome(String userId, String provider) {
+        Session.login(this, userId, provider);
 
         Intent intent = new Intent(LoginActivity.this, MainActivity.class);
         startActivity(intent);
         finish();
     }
+
 
     // ===== 간편 로그인 (카카오 · 구글) =====
 
@@ -170,15 +184,15 @@ public class LoginActivity extends BaseActivity {
     private void onSocialAccount(SocialLogin.SocialAccount account, String providerName) {
         String userId = RunCatchDbHelper.getInstance(this).findUserIdByMail(account.loginMail);
         if (userId != null) {
-            Toast.makeText(this, userId + "님, " + providerName + " 계정으로 로그인했어요",
+            Toast.makeText(this, providerName + " 계정으로 로그인했어요",
                     Toast.LENGTH_SHORT).show();
-            goHome(userId);
+            goHome(userId, account.provider);
             return;
         }
         showSocialNicknameDialog(account, providerName);
     }
 
-    /** 처음 간편 로그인 : 닉네임(user_id)을 정하면 서버(POST /users) → user 테이블 순서로 가입 */
+    /** 처음 간편 로그인 : 닉네임을 정하면 서버에서 user_id를 생성하고 user 테이블에 가입 */
     private void showSocialNicknameDialog(SocialLogin.SocialAccount account, String providerName) {
         EditText input = new EditText(this);
         input.setHint("닉네임 (2~10자)");
@@ -210,60 +224,79 @@ public class LoginActivity extends BaseActivity {
                 return;
             }
             RunCatchDbHelper db = RunCatchDbHelper.getInstance(this);
-            if (db.isUserIdTaken(nickname)) {
-                input.setError("이미 사용 중인 닉네임입니다");
-                return;
-            }
 
             // 회원가입 화면과 같이 서버에 먼저 등록해서 다른 폰과 닉네임 · 이메일이 겹치지 않게 함
             joinButton.setEnabled(false);
             new Thread(() -> {
-                String error = registerOnServer(nickname, account.loginMail);
+                RegistrationResult result = registerOnServer(nickname, account.loginMail);
+
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+
                     joinButton.setEnabled(true);
-                    if ("user_id_taken".equals(error)) {
+
+                    if ("nickname_taken".equals(result.error)) {
                         input.setError("이미 사용 중인 닉네임입니다");
                         return;
                     }
-                    if ("mail_taken".equals(error)) {
+
+                    if ("mail_taken".equals(result.error)) {
                         dialog.dismiss();
                         Toast.makeText(this, "이 계정은 다른 기기에서 이미 가입되어 있어요",
                                 Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    if (error != null) {
+
+                    if (result.error != null) {
                         Toast.makeText(this, "서버에 연결하지 못해 가입할 수 없습니다",
                                 Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    if (!db.insertSocialUser(account.loginMail, nickname)) {
+
+                    if (!db.insertSocialUser(account.loginMail, result.userId, nickname)) {
                         Toast.makeText(this, "가입에 실패했습니다", Toast.LENGTH_SHORT).show();
                         return;
                     }
+
                     dialog.dismiss();
                     Toast.makeText(this, nickname + "님, " + providerName + " 계정으로 가입했어요!",
                             Toast.LENGTH_SHORT).show();
-                    goHome(nickname);
+
+                    goHome(result.userId, account.provider);
                 });
             }).start();
         });
     }
 
-    /** @return 성공하면 null, 실패하면 서버 detail(user_id_taken, mail_taken) 또는 "network" */
-    private String registerOnServer(String nickname, String mail) {
+    private static class RegistrationResult {
+        final String userId;
+        final String error;
+
+        RegistrationResult(String userId, String error) {
+            this.userId = userId;
+            this.error = error;
+        }
+    }
+
+    private RegistrationResult registerOnServer(String nickname, String mail) {
         try {
             JSONObject body = new JSONObject();
-            body.put("user_id", nickname);
+            body.put("nickname", nickname);
             body.put("mail", mail);
-            RunCatchApi.post("/users", body);
-            return null;
+
+            JSONObject response = RunCatchApi.post("/users", body);
+            String userId = response.getString("user_id");
+
+            return new RegistrationResult(userId, null);
+
         } catch (RunCatchApi.ApiException e) {
             Log.e(TAG, "서버 회원 등록 실패: " + e.code, e);
-            return e.code == 409 ? e.getMessage() : "network";
+            return new RegistrationResult(null,
+                    e.code == 409 ? e.getMessage() : "network");
+
         } catch (Exception e) {
             Log.e(TAG, "서버 회원 등록 실패", e);
-            return "network";
+            return new RegistrationResult(null, "network");
         }
     }
 }
