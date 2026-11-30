@@ -32,7 +32,8 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
     // 6: my 페이지 확인용 임시 캐릭터 16~18 지급. 5에서 올라올 때는 기존 데이터를 유지한다
     // 7: running_record에 environment(러닝 환경) 추가, 임시 유저 "aaa" 대신 회원가입 사용.
     //    4~6에서 올라올 때는 기존 데이터를 유지한다
-    private static final int DB_VERSION = 7;
+    // 8: user 테이블에 nickname 추가. 기존 user_id를 초기 닉네임으로 사용한다.
+    private static final int DB_VERSION = 8;
     // my 페이지 캐릭터 상호작용을 위한 임시 캐릭터 (회원가입한 유저에게 지급)
     private static final int[] TEMP_CHARACTER_IDS = {15, 16, 17, 18};
 
@@ -71,11 +72,13 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        // user_id는 닉네임. running_record가 FK로 참조하므로 UNIQUE여야 함
+        // user_id는 내부 사용자 식별자. running_record가 FK로 참조하므로 UNIQUE여야 함
+        // nickname은 화면에 표시할 닉네임
         // password는 PasswordHash.hash() 값 (평문 저장 안 함)
         db.execSQL("CREATE TABLE " + TABLE_USER + " ("
                 + "mail TEXT PRIMARY KEY, "
                 + "user_id TEXT NOT NULL UNIQUE, "
+                + "nickname TEXT NOT NULL, "
                 + "password TEXT, "
                 + "character_id INTEGER)");
 
@@ -132,6 +135,13 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
             }
             if (oldVersion < 7) {
                 db.execSQL("ALTER TABLE " + TABLE_RUNNING_RECORD + " ADD COLUMN environment TEXT");
+            }
+            if (oldVersion < 8) {
+                // 기존 사용자의 user_id를 초기 닉네임으로 사용
+                db.execSQL("ALTER TABLE " + TABLE_USER
+                        + " ADD COLUMN nickname TEXT NOT NULL DEFAULT ''");
+                db.execSQL("UPDATE " + TABLE_USER
+                        + " SET nickname = user_id WHERE nickname = ''");
             }
             return;
         }
@@ -226,37 +236,42 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
      * 회원가입. 비밀번호는 해시로 저장한다.
      * TODO(임시): my 페이지 확인용 임시 캐릭터(15~18)를 지급하고 15번을 대표 캐릭터로 둔다
      *
-     * @return 저장에 성공하면 true (이메일 · 닉네임 중복이면 false)
+     * @return 저장에 성공하면 true (이메일 중복이면 false)
      */
-    public boolean insertUser(String mail, String userId, String password) {
-        return insertUserRow(mail, userId, PasswordHash.hash(password));
+    public boolean insertUser(String mail, String userId, String nickname, String password) {
+        return insertUserRow(mail, userId, nickname, PasswordHash.hash(password));
     }
 
     /**
      * 간편 로그인(카카오 · 구글)으로 처음 가입. 비밀번호가 없으므로 password는 NULL
      * → 이메일 · 비밀번호 로그인은 되지 않음 (findUserId에서 PasswordHash.matches가 false)
      *
-     * @return 저장에 성공하면 true (이메일 · 닉네임 중복이면 false)
+     * @return 저장에 성공하면 true (이메일 중복이면 false)
      */
-    public boolean insertSocialUser(String mail, String userId) {
-        return insertUserRow(mail, userId, null);
+    public boolean insertSocialUser(String mail, String userId, String nickname) {
+        return insertUserRow(mail, userId, nickname, null);
     }
 
-    private boolean insertUserRow(String mail, String userId, String passwordHash) {
+    private boolean insertUserRow(String mail, String userId, String nickname, String passwordHash) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
             ContentValues user = new ContentValues();
             user.put("mail", mail);
             user.put("user_id", userId);
+            user.put("nickname", nickname);
+
             if (passwordHash == null) {
                 user.putNull("password");
             } else {
                 user.put("password", passwordHash);
             }
+
             user.put("character_id", TEMP_CHARACTER_IDS[0]);
             db.insertOrThrow(TABLE_USER, null, user);
+
             insertTempCharacters(db, userId);
+
             db.setTransactionSuccessful();
             return true;
         } catch (Exception e) {
@@ -298,6 +313,74 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
     }
 
     /**
+     * user_id로 닉네임 조회
+     *
+     * @return 해당 사용자의 nickname, 사용자가 없으면 null
+     */
+    public String findNicknameByUserId(String userId) {
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT nickname FROM " + TABLE_USER + " WHERE user_id = ?",
+                new String[]{userId})) {
+            return c.moveToFirst() ? c.getString(0) : null;
+        }
+    }
+
+    /**
+     * user_id로 해당 사용자의 닉네임 변경
+     *
+     * @return 변경에 성공하면 true
+     */
+    public boolean updateNickname(String userId, String nickname) {
+        ContentValues values = new ContentValues();
+        values.put("nickname", nickname);
+
+        return getWritableDatabase().update(
+                TABLE_USER,
+                values,
+                "user_id = ?",
+                new String[]{userId}
+        ) > 0;
+    }
+
+    /**
+     * 로컬 회원 데이터 삭제.
+     * 러닝 기록을 먼저 삭제하고, 사용자 삭제 시 캐릭터 데이터는 FK CASCADE로 삭제한다.
+     *
+     * @return 사용자 삭제에 성공하면 true
+     */
+    public boolean deleteLocalUser(String userId) {
+        if (userId == null || userId.isEmpty()) {
+            return false;
+        }
+
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+
+        try {
+            // [백엔드 확인] 서버 회원 데이터 삭제 성공 후 로컬 데이터 삭제를 호출해야 한다.
+
+            // 러닝 기록 삭제 (GPS 경로는 ON DELETE CASCADE로 자동 삭제)
+            db.delete(TABLE_RUNNING_RECORD, "user_id = ?", new String[]{userId});
+
+            // 사용자 삭제 (user_character는 ON DELETE CASCADE로 자동 삭제)
+            int deletedRows = db.delete(TABLE_USER, "user_id = ?", new String[]{userId});
+
+            if (deletedRows <= 0) {
+                return false;
+            }
+
+            db.setTransactionSuccessful();
+            return true;
+
+        } catch (Exception e) {
+            android.util.Log.e("RUNCATCH_DB", "회원 탈퇴 로컬 데이터 삭제 실패", e);
+            return false;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /**
      * 이메일로 user_id 찾기 (간편 로그인 · 비밀번호 찾기)
      *
      * @return 가입된 이메일이면 user_id, 없으면 null
@@ -318,6 +401,52 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
         ContentValues values = new ContentValues();
         values.put("password", PasswordHash.hash(newPassword));
         return getWritableDatabase().update(TABLE_USER, values, "mail = ?", new String[]{mail}) > 0;
+    }
+
+    /**
+     * 로그인 상태에서 현재 비밀번호를 확인하고 새 비밀번호로 변경한다.
+     *
+     * @return 현재 비밀번호가 일치하고 변경에 성공하면 true
+     */
+    public boolean changePassword(String userId, String currentPassword, String newPassword) {
+        if (userId == null || userId.isEmpty()
+                || currentPassword == null || currentPassword.isEmpty()
+                || newPassword == null || newPassword.isEmpty()) {
+            return false;
+        }
+
+        SQLiteDatabase db = getWritableDatabase();
+
+        db.beginTransaction();
+        try {
+            String storedPassword = null;
+
+            try (Cursor c = db.rawQuery(
+                    "SELECT password FROM " + TABLE_USER + " WHERE user_id = ?",
+                    new String[]{userId})) {
+
+                if (!c.moveToFirst()) return false;
+                storedPassword = c.getString(0);
+            }
+
+            if (!PasswordHash.matches(currentPassword, storedPassword)) {
+                return false;
+            }
+
+            ContentValues values = new ContentValues();
+            values.put("password", PasswordHash.hash(newPassword));
+
+            if (db.update(TABLE_USER, values, "user_id = ?",
+                    new String[]{userId}) <= 0) {
+                return false;
+            }
+
+            db.setTransactionSuccessful();
+            return true;
+
+        } finally {
+            db.endTransaction();
+        }
     }
 
     // ===== 조회 =====

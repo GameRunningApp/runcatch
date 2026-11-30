@@ -1,3 +1,4 @@
+
 #   DB 연결은 db.get_db(), 시간대는 config.KST 사용. 피드 반응 개수 0 고정을 실제 집계로 바꿈
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, HTTPException
@@ -190,6 +191,7 @@ def get_user_community_group(user_id: str):
         if connection:
             connection.close()
 
+
 def get_current_month_timestamp_range(now):
     """현재 월의 시작 시각과 다음 달 시작 시각을 Unix ms로 반환한다."""
     month_start = datetime(
@@ -219,6 +221,7 @@ def get_current_month_timestamp_range(now):
 
     return start_ms, end_ms
 
+
 def get_current_group(cursor, user_id, group_month):
     """사용자의 이번 달 그룹 정보를 조회한다."""
     cursor.execute(
@@ -240,6 +243,7 @@ def get_current_group(cursor, user_id, group_month):
     )
 
     return cursor.fetchone()
+
 
 @router.get("/community-groups/{user_id}/feed")
 def get_community_feed(user_id: str):
@@ -295,6 +299,7 @@ def get_community_feed(user_id: str):
                 SELECT
                     r.running_number,
                     r.user_id,
+                    u.nickname,
                     r.run_date,
                     r.distance,
                     r.duration,
@@ -302,6 +307,8 @@ def get_community_feed(user_id: str):
                     COALESCE(c.emoji, '🐥') AS character_emoji,
                     COALESCE(uc.level, 1) AS level
                 FROM running_record AS r
+                JOIN `user` AS u
+                    ON r.user_id = u.user_id
                 LEFT JOIN user_character AS uc
                     ON r.user_id = uc.user_id
                    AND uc.is_main = 1
@@ -328,7 +335,7 @@ def get_community_feed(user_id: str):
                 posts.append({
                     "running_number": row["running_number"],
                     "user_id": row["user_id"],
-                    "nickname": row["user_id"],
+                    "nickname": row["nickname"],
                     "character_emoji": row["character_emoji"],
                     "level": int(row["level"]),
                     "run_date": int(row["run_date"]),
@@ -367,6 +374,7 @@ def get_community_feed(user_id: str):
         if connection:
             connection.close()
 
+
 @router.get("/community-groups/{user_id}/league")
 def get_community_league(user_id: str):
     """같은 그룹원들의 이번 달 누적 러닝 거리로 월간 랭킹을 조회한다."""
@@ -398,11 +406,14 @@ def get_community_league(user_id: str):
                 """
                 SELECT
                     m.user_id,
+                    u.nickname,
                     COALESCE(uc.level, 1) AS level,
                     COALESCE(c.emoji, '🐥') AS character_emoji,
                     COALESCE(SUM(r.distance), 0) / 1000
                         AS total_distance_km
                 FROM community_group_member AS m
+                JOIN `user` AS u
+                    ON m.user_id = u.user_id
                 LEFT JOIN user_character AS uc
                     ON m.user_id = uc.user_id
                    AND uc.is_main = 1
@@ -417,6 +428,7 @@ def get_community_league(user_id: str):
                   AND m.group_month = %s
                 GROUP BY
                     m.user_id,
+                    u.nickname,
                     uc.level,
                     c.emoji
                 ORDER BY
@@ -443,7 +455,7 @@ def get_community_league(user_id: str):
                 rankings.append({
                     "rank": index + 1,
                     "user_id": row["user_id"],
-                    "nickname": row["user_id"],
+                    "nickname": row["nickname"],
                     "character_emoji": row["character_emoji"],
                     "level": int(row["level"]),
                     "distance_km": round(distance_km, 2),
@@ -467,4 +479,3 @@ def get_community_league(user_id: str):
     finally:
         if connection:
             connection.close()
-

@@ -78,6 +78,13 @@
             android:name=".ui.community.CommunityActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.settings.SettingsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.settings.AppInfoActivity"
+            android:exported="false" />
 
         <activity android:name=".ui.running.CharacterRewardActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
 

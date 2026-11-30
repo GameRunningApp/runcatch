@@ -55,6 +55,12 @@ public final class RunCatchApi {
         return toObject(send("POST", path, body));
     }
 
+    // 닉네임 변경 등 데이터 수정 API
+    public static JSONObject put(String path, JSONObject body)
+            throws IOException, JSONException {
+        return toObject(send("PUT", path, body));
+    }
+
     public static JSONObject delete(String path) throws IOException, JSONException {
         return toObject(send("DELETE", path, null));
     }

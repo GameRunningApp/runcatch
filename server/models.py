@@ -10,8 +10,8 @@ Environment = Literal["CITY", "PARK", "FOREST", "RIVER", "LAKE"]
 
 
 class UserCreate(BaseModel):
-    # 앱 SignUpActivity 규칙과 같음: 닉네임 2~10자
-    user_id: str = Field(min_length=2, max_length=10)
+    # 회원가입 시 화면에 표시할 닉네임과 이메일을 전달받음
+    nickname: str = Field(min_length=2, max_length=10)
     mail: str = Field(min_length=3, max_length=255, pattern=r"^[^@\s]+@[^@\s]+$")
 
 
@@ -85,3 +85,7 @@ class RunReactions(BaseModel):
     reactions: list[ReactionCount]
     cheer_count: int
     cheered_by_me: bool
+
+class NicknameUpdate(BaseModel):
+    # 닉네임 변경 시 새로운 닉네임 전달
+    nickname: str = Field(min_length=2, max_length=10)
