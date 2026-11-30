@@ -15,6 +15,7 @@ import com.cookandroid.runcatch.R;
 import com.cookandroid.runcatch.core.Session;
 import com.cookandroid.runcatch.core.local.RunCatchDbHelper;
 import com.cookandroid.runcatch.remote.RunCatchApi;
+import com.cookandroid.runcatch.remote.ServerPassword;
 import com.cookandroid.runcatch.ui.auth.LoginActivity;
 import com.cookandroid.runcatch.ui.auth.SocialLogin;
 import com.cookandroid.runcatch.ui.common.BaseActivity;
@@ -320,6 +321,12 @@ public class SettingsActivity extends BaseActivity {
                                 currentPassword,
                                 newPassword
                         );
+                        // [로그인 다른 기기] 서버에도 새 비밀번호 저장. 서버 연결이 안 되면 이 기기도 되돌림
+                        if (changed && ServerPassword.update(userId, newPassword)
+                                == ServerPassword.Result.NETWORK_ERROR) {
+                            db.changePassword(userId, newPassword, currentPassword);
+                            changed = false;
+                        }
                     } catch (Exception e) {
                         android.util.Log.e("SettingsActivity", "비밀번호 변경 실패", e);
                         changed = false;
