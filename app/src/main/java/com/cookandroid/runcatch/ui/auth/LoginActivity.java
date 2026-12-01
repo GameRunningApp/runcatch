@@ -4,6 +4,7 @@ import com.cookandroid.runcatch.R;
 import com.cookandroid.runcatch.core.Session;
 import com.cookandroid.runcatch.core.local.RunCatchDbHelper;
 import com.cookandroid.runcatch.remote.RunCatchApi;
+import com.cookandroid.runcatch.remote.ServerPassword;
 import com.cookandroid.runcatch.ui.common.BaseActivity;
 import com.cookandroid.runcatch.ui.home.MainActivity;
 
@@ -33,6 +34,9 @@ import org.json.JSONObject;
  *   임시 유저 "aaa"에 덮어쓰던 로그인을 user 테이블 비교 + Session.login()으로 바꿈
  *   간편 로그인(카카오 · 구글) : 처음이면 닉네임을 정해 서버(POST /users) · user 테이블에 가입, 이후엔 바로 로그인
  *   비밀번호 찾기 : PasswordReset (서버 역할은 그 안에 하드코딩)
+ *   [로그인 다른 기기] 이메일 로그인은 서버(POST /users/login)에서 확인하고,
+ *   간편 로그인은 이 기기 DB에 없으면 서버(POST /users/lookup)에서 찾아 이 기기 user 테이블에 복원
+ *   → 다른 기기에서 가입한 계정으로도 로그인됨 (두 기기가 같은 서버에 연결되어 있어야 함)
  */
 public class LoginActivity extends BaseActivity {
 
@@ -43,6 +47,7 @@ public class LoginActivity extends BaseActivity {
 
     private EditText emailEditText;
     private EditText passwordEditText;
+    private Button loginButton;
 
     private final ActivityResultLauncher<Intent> signUpLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -75,7 +80,7 @@ public class LoginActivity extends BaseActivity {
         emailEditText = findViewById(R.id.emailEditText);
         passwordEditText = findViewById(R.id.passwordEditText);
 
-        Button loginButton = findViewById(R.id.loginButton);
+        loginButton = findViewById(R.id.loginButton);
 
         loginButton.setOnClickListener(v -> login());
 
@@ -133,14 +138,111 @@ public class LoginActivity extends BaseActivity {
             return;
         }
 
-        // 회원가입한 유저(user 테이블)와 비교. 맞으면 그 유저로 로그인
-        // TODO(서버): 서버에 user 테이블과 로그인 API가 생기면 서버에서 확인
-        String userId = RunCatchDbHelper.getInstance(this).findUserId(email, password);
-        if (userId == null) {
+        // 서버에서 이메일 · 비밀번호 확인 → 다른 기기에서 가입한 계정도 로그인됨
+        loginButton.setEnabled(false);
+        new Thread(() -> {
+            ServerAccount account = loginOnServer(email, password);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                loginButton.setEnabled(true);
+                onEmailLoginResult(email, password, account);
+            });
+        }).start();
+    }
+
+    private void onEmailLoginResult(String email, String password, ServerAccount account) {
+        RunCatchDbHelper db = RunCatchDbHelper.getInstance(this);
+
+        if (account.networkError) {
+            // 서버에 연결하지 못하면 이 기기에서 가입한 계정만 기기 DB로 확인 (오프라인 대비)
+            String localUserId = db.findUserId(email, password);
+            if (localUserId == null) {
+                Toast.makeText(this, "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            goHome(localUserId, Session.PROVIDER_EMAIL);
+            return;
+        }
+
+        if (account.userId == null) {
+            // 서버에 비밀번호가 없는 예전 계정(이번 수정 전에 가입) : 이 기기 DB에서 맞으면 로그인하고
+            // 서버에도 비밀번호를 올려 둠 → 다음부터 다른 기기에서도 로그인됨
+            String localUserId = db.findUserId(email, password);
+            if (localUserId != null) {
+                new Thread(() -> ServerPassword.update(localUserId, password)).start();
+                goHome(localUserId, Session.PROVIDER_EMAIL);
+                return;
+            }
             Toast.makeText(this, "이메일 또는 비밀번호가 올바르지 않습니다", Toast.LENGTH_SHORT).show();
             return;
         }
-        goHome(userId, Session.PROVIDER_EMAIL);
+
+        if (db.findUserIdByMail(email) == null) {
+            // 다른 기기에서 가입한 계정 → 이 기기 user 테이블에 복원
+            if (!db.insertUser(email, account.userId, account.nickname, password)) {
+                Toast.makeText(this, "로그인 정보를 저장하지 못했습니다", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        } else {
+            // 다른 기기에서 비밀번호를 바꿨을 수 있으므로 이 기기 DB도 서버와 같게 맞춤
+            db.updatePassword(email, password);
+        }
+        goHome(account.userId, Session.PROVIDER_EMAIL);
+    }
+
+    /** 서버 계정 확인 결과. 계정이 없거나 틀리면 userId == null, 연결 실패면 networkError */
+    private static class ServerAccount {
+        final String userId;
+        final String nickname;
+        final boolean networkError;
+
+        ServerAccount(String userId, String nickname, boolean networkError) {
+            this.userId = userId;
+            this.nickname = nickname;
+            this.networkError = networkError;
+        }
+
+        static ServerAccount notFound() {
+            return new ServerAccount(null, null, false);
+        }
+
+        static ServerAccount network() {
+            return new ServerAccount(null, null, true);
+        }
+    }
+
+    /** POST /users/login : 맞으면 user_id · 닉네임, 401이면 notFound */
+    private ServerAccount loginOnServer(String email, String password) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("mail", email);
+            body.put("password", password);
+            JSONObject response = RunCatchApi.post("/users/login", body);
+            return new ServerAccount(response.getString("user_id"), response.getString("nickname"), false);
+        } catch (RunCatchApi.ApiException e) {
+            Log.e(TAG, "서버 로그인 실패: " + e.code, e);
+            return e.code == 401 || e.code == 422 ? ServerAccount.notFound() : ServerAccount.network();
+        } catch (Exception e) {
+            Log.e(TAG, "서버 로그인 실패", e);
+            return ServerAccount.network();
+        }
+    }
+
+    /** POST /users/lookup : 다른 기기에서 가입한 간편 로그인 계정 찾기. 없으면(404) notFound */
+    private ServerAccount lookupOnServer(String mail) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("mail", mail);
+            JSONObject response = RunCatchApi.post("/users/lookup", body);
+            return new ServerAccount(response.getString("user_id"), response.getString("nickname"), false);
+        } catch (RunCatchApi.ApiException e) {
+            Log.e(TAG, "서버 계정 찾기 실패: " + e.code, e);
+            return e.code == 404 || e.code == 422 ? ServerAccount.notFound() : ServerAccount.network();
+        } catch (Exception e) {
+            Log.e(TAG, "서버 계정 찾기 실패", e);
+            return ServerAccount.network();
+        }
     }
 
 
@@ -180,7 +282,10 @@ public class LoginActivity extends BaseActivity {
         };
     }
 
-    /** 이미 가입한 간편 로그인 계정이면 바로 로그인, 처음이면 닉네임을 정해 가입 */
+    /**
+     * 이미 가입한 간편 로그인 계정이면 바로 로그인, 처음이면 닉네임을 정해 가입.
+     * 이 기기 DB에 없으면 서버에서 먼저 찾아서, 다른 기기에서 가입한 계정이면 복원 후 로그인
+     */
     private void onSocialAccount(SocialLogin.SocialAccount account, String providerName) {
         String userId = RunCatchDbHelper.getInstance(this).findUserIdByMail(account.loginMail);
         if (userId != null) {
@@ -189,7 +294,36 @@ public class LoginActivity extends BaseActivity {
             goHome(userId, account.provider);
             return;
         }
-        showSocialNicknameDialog(account, providerName);
+
+        new Thread(() -> {
+            ServerAccount found = lookupOnServer(account.loginMail);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (found.networkError) {
+                    Toast.makeText(this, "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (found.userId != null) {
+                    restoreSocialAccount(account, providerName, found);
+                    return;
+                }
+                showSocialNicknameDialog(account, providerName);
+            });
+        }).start();
+    }
+
+    /** 다른 기기에서 가입한 간편 로그인 계정 → 이 기기 user 테이블에 저장하고 로그인 */
+    private void restoreSocialAccount(SocialLogin.SocialAccount account, String providerName,
+                                      ServerAccount found) {
+        if (!RunCatchDbHelper.getInstance(this)
+                .insertSocialUser(account.loginMail, found.userId, found.nickname)) {
+            Toast.makeText(this, "로그인 정보를 저장하지 못했습니다", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, found.nickname + "님, " + providerName + " 계정으로 로그인했어요",
+                Toast.LENGTH_SHORT).show();
+        goHome(found.userId, account.provider);
     }
 
     /** 처음 간편 로그인 : 닉네임을 정하면 서버에서 user_id를 생성하고 user 테이블에 가입 */
@@ -241,9 +375,20 @@ public class LoginActivity extends BaseActivity {
                     }
 
                     if ("mail_taken".equals(result.error)) {
+                        // 그 사이 다른 기기에서 가입됨 → 막지 않고 서버 계정을 찾아 로그인
                         dialog.dismiss();
-                        Toast.makeText(this, "이 계정은 다른 기기에서 이미 가입되어 있어요",
-                                Toast.LENGTH_SHORT).show();
+                        new Thread(() -> {
+                            ServerAccount found = lookupOnServer(account.loginMail);
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (found.userId != null) {
+                                    restoreSocialAccount(account, providerName, found);
+                                } else {
+                                    Toast.makeText(this, "이 계정은 다른 기기에서 이미 가입되어 있어요",
+                                            Toast.LENGTH_SHORT).show();
+                                }
+                            });
+                        }).start();
                         return;
                     }
 

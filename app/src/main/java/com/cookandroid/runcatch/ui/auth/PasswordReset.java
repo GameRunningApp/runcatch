@@ -1,6 +1,7 @@
 package com.cookandroid.runcatch.ui.auth;
 
 import com.cookandroid.runcatch.core.local.RunCatchDbHelper;
+import com.cookandroid.runcatch.remote.ServerPassword;
 
 import android.app.Activity;
 import android.text.InputType;
@@ -28,6 +29,7 @@ import java.util.Locale;
  * 서버가 아직 없어서 서버 역할은 맨 아래 "임시 서버 (하드코딩)" 부분에 모았다.
  * 회원 정보는 로컬 user 테이블(RunCatchDbHelper), 비밀번호는 PasswordHash로 저장된다.
  * TODO(서버): 서버 API가 생기면 server로 시작하는 메서드 안쪽만 서버 요청으로 바꾸면 됨
+ * [로그인 다른 기기] 새 비밀번호는 서버(PUT /users/{user_id}/password)에도 저장 → 다른 기기에서도 새 비밀번호로 로그인
  */
 final class PasswordReset {
 
@@ -177,16 +179,31 @@ final class PasswordReset {
                 password.setError("이전과 같은 비밀번호는 사용할 수 없어요");
                 return;
             }
-            if (!serverChangePassword(email, newPassword)) {
-                Toast.makeText(activity, "비밀번호를 바꾸지 못했어요", Toast.LENGTH_SHORT).show();
-                return;
-            }
+            // 서버에 먼저 저장하고(네트워크라 백그라운드), 성공하면 이 기기 user 테이블도 변경
+            String userId = db.findUserIdByMail(email);
+            v.setEnabled(false);
+            new Thread(() -> {
+                ServerPassword.Result serverResult = ServerPassword.update(userId, newPassword);
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    v.setEnabled(true);
+                    if (serverResult == ServerPassword.Result.NETWORK_ERROR) {
+                        Toast.makeText(activity, "서버에 연결하지 못해 비밀번호를 바꾸지 못했어요",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (!serverChangePassword(email, newPassword)) {
+                        Toast.makeText(activity, "비밀번호를 바꾸지 못했어요", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
 
-            dialog.dismiss();
-            Toast.makeText(activity, "비밀번호가 변경되었어요. 새 비밀번호로 로그인해 주세요",
-                    Toast.LENGTH_LONG).show();
-            listener.onPasswordChanged(email);
-            code = null;   // 다 쓴 인증번호는 지움
+                    dialog.dismiss();
+                    Toast.makeText(activity, "비밀번호가 변경되었어요. 새 비밀번호로 로그인해 주세요",
+                            Toast.LENGTH_LONG).show();
+                    listener.onPasswordChanged(email);
+                    code = null;   // 다 쓴 인증번호는 지움
+                });
+            }).start();
         });
     }
 

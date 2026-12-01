@@ -31,12 +31,14 @@ def init_schema():
         # 회원 (앱 회원가입 시 POST /users로 등록)
         # user_id는 내부 식별자, nickname은 앱 화면에 표시할 닉네임
         # 여러 폰에서 같은 닉네임 · 이메일로 가입해 서버 데이터가 섞이지 않도록 중복을 막는 용도.
-        # TODO(인증): 비밀번호 · 토큰은 아직 없음 (비밀번호는 앱 로컬 DB에만 해시로 저장)
+        # password_hash : 이메일 회원가입 비밀번호 (앱 PasswordHash와 같은 형식). 간편 로그인은 NULL
+        # → 다른 기기에서도 같은 계정으로 로그인할 수 있게 서버에서 확인 (POST /users/login)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS `user` (
                 user_id    VARCHAR(100) PRIMARY KEY,
                 nickname   VARCHAR(10)  NOT NULL,
                 mail       VARCHAR(255) NOT NULL UNIQUE,
+                password_hash VARCHAR(255) NULL,
                 created_at DATETIME     NOT NULL,
                 UNIQUE KEY uq_user_nickname (nickname)
             )
@@ -56,6 +58,12 @@ def init_schema():
         cur.execute(
             "ALTER TABLE `user` MODIFY COLUMN nickname VARCHAR(10) NOT NULL"
         )
+        # 기존 DB에도 비밀번호 해시 컬럼 추가 (기존 회원은 NULL → 다시 가입하거나 비밀번호 찾기로 설정)
+        cur.execute("SHOW COLUMNS FROM `user` LIKE 'password_hash'")
+        if cur.fetchone() is None:
+            cur.execute(
+                "ALTER TABLE `user` ADD COLUMN password_hash VARCHAR(255) NULL AFTER mail"
+            )
         # 기존 테이블에 닉네임 UNIQUE 인덱스가 없을 때만 추가
         cur.execute("SHOW INDEX FROM `user`")
         user_indexes = cur.fetchall()
