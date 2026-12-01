@@ -67,10 +67,13 @@ public class LoginActivity extends BaseActivity {
         // 기존 로그인 세션 확인
         String savedUserId = Session.userId(this);
         if (savedUserId != null && !savedUserId.trim().isEmpty()) {
-            Intent intent = new Intent(LoginActivity.this, MainActivity.class);
-            startActivity(intent);
-            finish();
-            return;
+            if (RunCatchDbHelper.getInstance(this).isUserIdTaken(savedUserId)) {
+                Intent intent = new Intent(LoginActivity.this, MainActivity.class);
+                startActivity(intent);
+                finish();
+                return;
+            }
+            Session.logout(this);
         }
 
         setContentView(R.layout.activity_login);
@@ -138,7 +141,13 @@ public class LoginActivity extends BaseActivity {
             return;
         }
 
-        // 서버에서 이메일 · 비밀번호 확인 → 다른 기기에서 가입한 계정도 로그인됨
+        String localUserId = RunCatchDbHelper.getInstance(this).findUserId(email, password);
+        if (localUserId != null) {
+            new Thread(() -> syncPasswordToServer(localUserId, email, password)).start();
+            goHome(localUserId, Session.PROVIDER_EMAIL);
+            return;
+        }
+
         loginButton.setEnabled(false);
         new Thread(() -> {
             ServerAccount account = loginOnServer(email, password);
@@ -150,30 +159,23 @@ public class LoginActivity extends BaseActivity {
         }).start();
     }
 
+    private void syncPasswordToServer(String userId, String email, String password) {
+        ServerAccount account = loginOnServer(email, password);
+        if (!account.networkError && account.userId == null) {
+            ServerPassword.update(userId, password);
+        }
+    }
+
     private void onEmailLoginResult(String email, String password, ServerAccount account) {
         RunCatchDbHelper db = RunCatchDbHelper.getInstance(this);
 
         if (account.networkError) {
-            // 서버에 연결하지 못하면 이 기기에서 가입한 계정만 기기 DB로 확인 (오프라인 대비)
-            String localUserId = db.findUserId(email, password);
-            if (localUserId == null) {
-                Toast.makeText(this, "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요",
-                        Toast.LENGTH_SHORT).show();
-                return;
-            }
-            goHome(localUserId, Session.PROVIDER_EMAIL);
+            Toast.makeText(this, "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요",
+                    Toast.LENGTH_SHORT).show();
             return;
         }
 
         if (account.userId == null) {
-            // 서버에 비밀번호가 없는 예전 계정(이번 수정 전에 가입) : 이 기기 DB에서 맞으면 로그인하고
-            // 서버에도 비밀번호를 올려 둠 → 다음부터 다른 기기에서도 로그인됨
-            String localUserId = db.findUserId(email, password);
-            if (localUserId != null) {
-                new Thread(() -> ServerPassword.update(localUserId, password)).start();
-                goHome(localUserId, Session.PROVIDER_EMAIL);
-                return;
-            }
             Toast.makeText(this, "이메일 또는 비밀번호가 올바르지 않습니다", Toast.LENGTH_SHORT).show();
             return;
         }
