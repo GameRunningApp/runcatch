@@ -31,10 +31,6 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import org.json.JSONObject;
 import org.json.JSONArray;
 
-<<<<<<< HEAD
-=======
-
->>>>>>> personal/master
 import java.util.Calendar;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -43,15 +39,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
-<<<<<<< HEAD
  * HTTP 연결 코드를 RunCatchApi로 옮김. 페이스 · 시간 표시는 RunFormat
  * 테스트 계정 고정을 Session.userId()로, 반응 · 응원을 서버 저장으로 바꿈
  * CommunityDummyData는 삭제
-=======
- *   HTTP 연결 코드를 RunCatchApi로 옮김. 페이스 · 시간 표시는 RunFormat
- *   테스트 계정 고정을 Session.userId()로, 반응 · 응원을 서버 저장으로 바꿈
- *   CommunityDummyData는 삭제
->>>>>>> personal/master
  */
 public class CommunityActivity extends BaseActivity {
 
@@ -123,7 +113,8 @@ public class CommunityActivity extends BaseActivity {
     private void requestGroupInfo() {
         networkExecutor.execute(() -> {
             try {
-                JSONObject json = RunCatchApi.get("/community-groups/" + RunCatchApi.encode(userId));
+                JSONObject json = RunCatchApi.get(
+                        "/community-groups/" + RunCatchApi.encode(userId));
 
                 boolean isJoined = json.optBoolean("is_joined", false);
 
@@ -147,10 +138,6 @@ public class CommunityActivity extends BaseActivity {
                             "그룹 정보를 불러오지 못했습니다: " + e.getMessage(),
                             Toast.LENGTH_LONG).show();
                 });
-<<<<<<< HEAD
-=======
-
->>>>>>> personal/master
             }
         });
     }
@@ -194,11 +181,8 @@ public class CommunityActivity extends BaseActivity {
 
         bindFeed();
         bindLeague();
-<<<<<<< HEAD
-=======
 
         // 가입된 그룹의 레이드 정보 조회
->>>>>>> personal/master
         requestRaidStatus();
     }
 
@@ -248,10 +232,6 @@ public class CommunityActivity extends BaseActivity {
                             "그룹 참여에 실패했습니다: " + e.getMessage(),
                             Toast.LENGTH_LONG).show();
                 });
-<<<<<<< HEAD
-=======
-
->>>>>>> personal/master
             }
         });
     }
@@ -298,7 +278,8 @@ public class CommunityActivity extends BaseActivity {
     private void requestFeed() {
         networkExecutor.execute(() -> {
             try {
-                JSONObject json = RunCatchApi.get("/community-groups/" + RunCatchApi.encode(userId) + "/feed");
+                JSONObject json = RunCatchApi.get(
+                        "/community-groups/" + RunCatchApi.encode(userId) + "/feed");
 
                 if (!json.optBoolean("is_joined", false)) {
                     return;
@@ -321,10 +302,6 @@ public class CommunityActivity extends BaseActivity {
                             "피드를 불러오지 못했습니다: " + e.getMessage(),
                             Toast.LENGTH_LONG).show();
                 });
-<<<<<<< HEAD
-=======
-
->>>>>>> personal/master
             }
         });
     }
@@ -355,7 +332,6 @@ public class CommunityActivity extends BaseActivity {
 
             String postUserId = post.optString("user_id", "");
             boolean isMyPost = userId.equals(postUserId);
-<<<<<<< HEAD
 
             // 내 게시글만 바깥쪽과 안쪽 배경색을 서로 반전
             if (isMyPost) {
@@ -365,8 +341,6 @@ public class CommunityActivity extends BaseActivity {
                 item.findViewById(R.id.feedRecordContainer)
                         .setBackgroundResource(R.drawable.bg_card);
             }
-=======
->>>>>>> personal/master
 
             long runDate = post.optLong("run_date", 0);
 
@@ -376,7 +350,9 @@ public class CommunityActivity extends BaseActivity {
 
             long runningNumber = post.optLong("running_number", -1);
             boolean canReact = !isMyPost && runningNumber > 0;
-            Map<String, int[]> reactions = parseReactions(post.optJSONArray("reactions"));
+
+            Map<String, int[]> reactions =
+                    parseReactions(post.optJSONArray("reactions"));
 
             ((TextView) item.findViewById(R.id.feedAvatarText))
                     .setText(emoji);
@@ -404,37 +380,48 @@ public class CommunityActivity extends BaseActivity {
             TextView fire = item.findViewById(R.id.feedFireChip);
             TextView muscle = item.findViewById(R.id.feedMuscleChip);
 
-<<<<<<< HEAD
-=======
             // 기본 3종은 개수가 0이어도 표시, 나머지 이모지는 "+" 앞에 칩으로 추가
->>>>>>> personal/master
-            bindReaction(clap, "👏", reactions.remove("👏"), canReact, false, runningNumber);
-            bindReaction(fire, "🔥", reactions.remove("🔥"), canReact, false, runningNumber);
-            bindReaction(muscle, "💪", reactions.remove("💪"), canReact, false, runningNumber);
+            bindReaction(clap, "👏", reactions.remove("👏"),
+                    canReact, false, runningNumber);
 
-<<<<<<< HEAD
-=======
+            bindReaction(fire, "🔥", reactions.remove("🔥"),
+                    canReact, false, runningNumber);
+
+            bindReaction(muscle, "💪", reactions.remove("💪"),
+                    canReact, false, runningNumber);
+
             // "+" : 휴대폰 전체 이모지에서 골라 반응 보내기
->>>>>>> personal/master
-            HorizontalScrollView reactionScroll = item.findViewById(R.id.feedReactionScroll);
-            LinearLayout reactionRow = item.findViewById(R.id.feedReactionRow);
+            HorizontalScrollView reactionScroll =
+                    item.findViewById(R.id.feedReactionScroll);
+
+            LinearLayout reactionRow =
+                    item.findViewById(R.id.feedReactionRow);
+
             View addChip = item.findViewById(R.id.feedAddReactionChip);
 
             for (Map.Entry<String, int[]> reaction : reactions.entrySet()) {
-                addReactionChip(reactionRow, addChip, reaction.getKey(), reaction.getValue(),
-                        canReact, runningNumber);
+                addReactionChip(
+                        reactionRow,
+                        addChip,
+                        reaction.getKey(),
+                        reaction.getValue(),
+                        canReact,
+                        runningNumber
+                );
             }
 
-<<<<<<< HEAD
-=======
             // 내 게시글에는 반응을 추가할 수 없도록 제한
->>>>>>> personal/master
             addChip.setVisibility(canReact ? View.VISIBLE : View.GONE);
 
             if (canReact) {
                 addChip.setOnClickListener(v -> showEmojiPicker(selectedEmoji ->
-                        sendCustomReaction(reactionScroll, reactionRow, addChip, selectedEmoji,
-                                runningNumber)));
+                        sendCustomReaction(
+                                reactionScroll,
+                                reactionRow,
+                                addChip,
+                                selectedEmoji,
+                                runningNumber
+                        )));
             }
 
             TextView cheer = item.findViewById(R.id.feedCheerButton);
@@ -450,8 +437,10 @@ public class CommunityActivity extends BaseActivity {
                 } else {
                     cheer.setOnClickListener(v -> {
                         CharSequence before = cheer.getText();
+
                         CommunityEffects.cheerBurst(this, cheer, avatar);
                         showCheered(cheer);
+
                         sendCheer(runningNumber, cheer, before, nickname);
                     });
                 }
@@ -496,14 +485,16 @@ public class CommunityActivity extends BaseActivity {
         }
     }
 
-<<<<<<< HEAD
     // 서버 reactions 배열 → 이모지별 {개수, 내가 눌렀으면 1}
+    // 서버가 보낸 순서 유지
     private Map<String, int[]> parseReactions(JSONArray array) {
         Map<String, int[]> reactions = new LinkedHashMap<>();
+
         if (array == null) return reactions;
 
         for (int i = 0; i < array.length(); i++) {
             JSONObject reaction = array.optJSONObject(i);
+
             if (reaction == null) continue;
 
             reactions.put(reaction.optString("emoji"), new int[]{
@@ -516,30 +507,15 @@ public class CommunityActivity extends BaseActivity {
     }
 
     /**
-     * 반응 칩: 누르면 +1 되고 하늘색, 다시 누르면 취소. 서버에 바로 저장
-=======
-    // 서버 reactions 배열 → 이모지별 {개수, 내가 눌렀으면 1} (서버가 보낸 순서 유지)
-    private Map<String, int[]> parseReactions(JSONArray array) {
-        Map<String, int[]> reactions = new LinkedHashMap<>();
-        if (array == null) return reactions;
-        for (int i = 0; i < array.length(); i++) {
-            JSONObject reaction = array.optJSONObject(i);
-            if (reaction == null) continue;
-            reactions.put(reaction.optString("emoji"), new int[]{
-                    reaction.optInt("count", 0), reaction.optBoolean("mine", false) ? 1 : 0});
-        }
-        return reactions;
-    }
-
-    /**
-     * 반응 칩: 누르면 +1 되고 하늘색, 다시 누르면 취소. 서버에 바로 저장
+     * 반응 칩: 누르면 +1 되고 하늘색, 다시 누르면 취소.
+     * 서버에 바로 저장
      *
      * @param state     {개수, 내가 눌렀으면 1}. 아무도 안 눌렀으면 null
-     * @param removable "+"로 추가한 칩이면 true (취소해서 0개가 되면 칩을 없앰)
->>>>>>> personal/master
+     * @param removable "+"로 추가한 칩이면 true
      */
-    private void bindReaction(TextView chip, String emoji, int[] state, boolean canReact,
-                              boolean removable, long runningNumber) {
+    private void bindReaction(TextView chip, String emoji, int[] state,
+                              boolean canReact, boolean removable,
+                              long runningNumber) {
         int count = state == null ? 0 : state[0];
         boolean mine = state != null && state[1] == 1;
 
@@ -555,14 +531,12 @@ public class CommunityActivity extends BaseActivity {
 
         chip.setClickable(true);
 
-<<<<<<< HEAD
-=======
         // 내 반응을 뺀 개수
->>>>>>> personal/master
         int others = count - (mine ? 1 : 0);
 
         chip.setOnClickListener(v -> {
             boolean add = !chip.isSelected();
+
             showReaction(chip, emoji, others, add);
 
             if (add) {
@@ -570,66 +544,61 @@ public class CommunityActivity extends BaseActivity {
             } else {
                 CommunityEffects.reactionCancel(chip);
             }
-<<<<<<< HEAD
 
-=======
->>>>>>> personal/master
             sendReaction(runningNumber, emoji, add, chip, others, removable);
         });
     }
 
-    private void showReaction(TextView chip, String emoji, int others, boolean mine) {
+    private void showReaction(TextView chip, String emoji,
+                              int others, boolean mine) {
         chip.setSelected(mine);
         chip.setText(emoji + " " + (others + (mine ? 1 : 0)));
     }
 
-<<<<<<< HEAD
-    // 반응 저장 · 취소
-=======
-    // 반응 저장 · 취소 (POST / DELETE /runs/{running_number}/reactions). 실패하면 칩을 되돌림
->>>>>>> personal/master
-    private void sendReaction(long runningNumber, String emoji, boolean add, TextView chip,
+    // 반응 저장 · 취소 (POST / DELETE /runs/{running_number}/reactions)
+    // 실패하면 칩을 되돌림
+    private void sendReaction(long runningNumber, String emoji,
+                              boolean add, TextView chip,
                               int others, boolean removable) {
         networkExecutor.execute(() -> {
             try {
                 String path = "/runs/" + runningNumber + "/reactions";
-<<<<<<< HEAD
 
-=======
->>>>>>> personal/master
                 if (add) {
                     JSONObject body = new JSONObject();
                     body.put("user_id", userId);
                     body.put("emoji", emoji);
+
                     RunCatchApi.post(path, body);
                 } else {
-                    RunCatchApi.delete(path + "?user_id=" + RunCatchApi.encode(userId)
+                    RunCatchApi.delete(path + "?user_id="
+                            + RunCatchApi.encode(userId)
                             + "&emoji=" + RunCatchApi.encode(emoji));
                 }
-<<<<<<< HEAD
 
-=======
->>>>>>> personal/master
                 runOnUiThread(() -> {
                     if (!add && removable && others == 0) {
                         chip.setOnClickListener(null);
+
                         ViewGroup parent = (ViewGroup) chip.getParent();
-                        if (parent != null) parent.removeView(chip);
+
+                        if (parent != null) {
+                            parent.removeView(chip);
+                        }
                     }
                 });
-<<<<<<< HEAD
 
             } catch (Exception e) {
                 Log.e("CommunityActivity", "반응 저장 실패", e);
 
-=======
-            } catch (Exception e) {
-                Log.e("CommunityActivity", "반응 저장 실패", e);
->>>>>>> personal/master
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+
                     showReaction(chip, emoji, others, !add);
-                    Toast.makeText(this, "반응을 저장하지 못했습니다", Toast.LENGTH_SHORT).show();
+
+                    Toast.makeText(this,
+                            "반응을 저장하지 못했습니다",
+                            Toast.LENGTH_SHORT).show();
                 });
             }
         });
@@ -641,68 +610,59 @@ public class CommunityActivity extends BaseActivity {
         cheer.setAlpha(0.6f);
     }
 
-<<<<<<< HEAD
-    // 응원 저장
-=======
-    // 응원 저장 (POST /runs/{running_number}/cheer). 실패하면 버튼을 되돌림
->>>>>>> personal/master
-    private void sendCheer(long runningNumber, TextView cheer, CharSequence before, String nickname) {
+    // 응원 저장 (POST /runs/{running_number}/cheer)
+    // 실패하면 버튼을 되돌림
+    private void sendCheer(long runningNumber, TextView cheer,
+                           CharSequence before, String nickname) {
         networkExecutor.execute(() -> {
             try {
                 JSONObject body = new JSONObject();
                 body.put("user_id", userId);
+
                 RunCatchApi.post("/runs/" + runningNumber + "/cheer", body);
-<<<<<<< HEAD
 
                 runOnUiThread(() -> Toast.makeText(this,
-                        nickname + "님에게 응원을 보냈어요", Toast.LENGTH_SHORT).show());
+                        nickname + "님에게 응원을 보냈어요",
+                        Toast.LENGTH_SHORT).show());
 
             } catch (Exception e) {
                 Log.e("CommunityActivity", "응원 저장 실패", e);
 
-=======
-                runOnUiThread(() -> Toast.makeText(this,
-                        nickname + "님에게 응원을 보냈어요", Toast.LENGTH_SHORT).show());
-            } catch (Exception e) {
-                Log.e("CommunityActivity", "응원 저장 실패", e);
->>>>>>> personal/master
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+
                     cheer.setText(before);
                     cheer.setEnabled(true);
                     cheer.setAlpha(1f);
-                    Toast.makeText(this, "응원을 보내지 못했습니다", Toast.LENGTH_SHORT).show();
+
+                    Toast.makeText(this,
+                            "응원을 보내지 못했습니다",
+                            Toast.LENGTH_SHORT).show();
                 });
             }
         });
     }
 
-    private TextView addReactionChip(LinearLayout row, View addChip, String emoji, int[] state,
+    private TextView addReactionChip(LinearLayout row, View addChip,
+                                     String emoji, int[] state,
                                      boolean canReact, long runningNumber) {
         TextView chip = new TextView(this, null, 0, R.style.ReactionChip);
-<<<<<<< HEAD
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(30)
+        );
 
         lp.setMarginStart(dp(6));
+
         row.addView(chip, row.indexOfChild(addChip), lp);
 
-=======
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
-        lp.setMarginStart(dp(6));
-        row.addView(chip, row.indexOfChild(addChip), lp);
->>>>>>> personal/master
         bindReaction(chip, emoji, state, canReact, true, runningNumber);
+
         return chip;
     }
 
-<<<<<<< HEAD
     // ===== 이모지 선택창 =====
-=======
-    // ===== 이모지 선택창 ("+" 칩) =====
->>>>>>> personal/master
 
     private interface OnEmojiChosen {
         void onChosen(String emoji);
@@ -711,80 +671,59 @@ public class CommunityActivity extends BaseActivity {
     private void showEmojiPicker(OnEmojiChosen listener) {
         Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-<<<<<<< HEAD
 
         View sheet = LayoutInflater.from(this)
                 .inflate(R.layout.dialog_emoji_picker, null, false);
 
         EmojiPickerView picker = sheet.findViewById(R.id.emojiPicker);
 
-=======
-        View sheet = LayoutInflater.from(this).inflate(R.layout.dialog_emoji_picker, null, false);
-        EmojiPickerView picker = sheet.findViewById(R.id.emojiPicker);
->>>>>>> personal/master
         picker.setOnEmojiPickedListener(item -> {
             dialog.dismiss();
             listener.onChosen(item.getEmoji());
         });
-<<<<<<< HEAD
 
-=======
->>>>>>> personal/master
         dialog.setContentView(sheet);
         dialog.setCanceledOnTouchOutside(true);
 
         Window window = dialog.getWindow();
-<<<<<<< HEAD
 
         if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            window.setBackgroundDrawable(
+                    new ColorDrawable(Color.TRANSPARENT));
+
+            window.setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+
             window.setGravity(Gravity.BOTTOM);
         }
 
-=======
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            window.setGravity(Gravity.BOTTOM);
-        }
->>>>>>> personal/master
         dialog.show();
     }
 
     /**
      * 고른 이모지로 반응 보내기.
-<<<<<<< HEAD
-=======
-     * - 카드에 이미 있는 이모지
-     * - 처음 보는 이모지
+     * 카드에 이미 있는 이모지 또는 처음 보는 이모지 모두 처리
      * 이모지 문자열을 그대로 서버에 보냄
->>>>>>> personal/master
      */
-    private void sendCustomReaction(HorizontalScrollView scroll, LinearLayout row,
-                                    View addChip, String emoji, long runningNumber) {
+    private void sendCustomReaction(HorizontalScrollView scroll,
+                                    LinearLayout row, View addChip,
+                                    String emoji, long runningNumber) {
         TextView chip = row.findViewWithTag(emoji);
 
         if (chip == null) {
-<<<<<<< HEAD
-=======
             // 새로 추가한 이모지는 클릭 가능하며 취소하면 칩을 제거
->>>>>>> personal/master
-            chip = addReactionChip(row, addChip, emoji, null, true, runningNumber);
+            chip = addReactionChip(
+                    row, addChip, emoji, null, true, runningNumber);
         }
 
         TextView target = chip;
 
-<<<<<<< HEAD
+        // 새 칩이 화면에 자리를 잡은 뒤 눌러야 애니메이션 위치가 맞음
         row.post(() -> {
             scroll.scrollTo(Math.max(0,
                     target.getRight() - scroll.getWidth() + dp(40)), 0);
-=======
-        // 새 칩이 화면에 자리를 잡은 뒤 눌러야 애니메이션 위치가 맞음
-        row.post(() -> {
-            scroll.scrollTo(Math.max(0, target.getRight() - scroll.getWidth() + dp(40)), 0);
->>>>>>> personal/master
 
             if (target.isSelected()) {
                 CommunityEffects.reactionPop(this, target, emoji);
@@ -795,7 +734,8 @@ public class CommunityActivity extends BaseActivity {
     }
 
     private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+        return Math.round(
+                value * getResources().getDisplayMetrics().density);
     }
 
     // ===== 월간 리그 =====
@@ -821,7 +761,8 @@ public class CommunityActivity extends BaseActivity {
     private void requestLeague() {
         networkExecutor.execute(() -> {
             try {
-                JSONObject json = RunCatchApi.get("/community-groups/" + RunCatchApi.encode(userId) + "/league");
+                JSONObject json = RunCatchApi.get(
+                        "/community-groups/" + RunCatchApi.encode(userId) + "/league");
 
                 if (!json.optBoolean("is_joined", false)) {
                     return;
@@ -844,10 +785,6 @@ public class CommunityActivity extends BaseActivity {
                             "랭킹을 불러오지 못했습니다: " + e.getMessage(),
                             Toast.LENGTH_LONG).show();
                 });
-<<<<<<< HEAD
-=======
-
->>>>>>> personal/master
             }
         });
     }
@@ -933,66 +870,8 @@ public class CommunityActivity extends BaseActivity {
     private void requestRaidStatus() {
         networkExecutor.execute(() -> {
             try {
-                JSONObject json = RunCatchApi.get("/community-raids/" + RunCatchApi.encode(userId));
-<<<<<<< HEAD
-
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-
-                    if (!json.optBoolean("is_joined", false)) {
-                        return;
-                    }
-
-                    renderRaid(json);
-
-                    if (json.optBoolean("just_completed", false)) {
-                        Toast.makeText(
-                                this,
-                                "레이드 달성! 그룹 전원에게 보상이 지급되었습니다.",
-                                Toast.LENGTH_LONG
-                        ).show();
-                    }
-                });
-
-            } catch (Exception e) {
-                Log.e("COMMUNITY_RAID", "레이드 정보 조회 실패", e);
-
-                runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        Toast.makeText(
-                                this,
-                                "레이드 정보를 불러오지 못했습니다.",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                    }
-                });
-            }
-        });
-    }
-
-    // 서버에서 받은 레이드 정보를 화면에 표시
-    private void renderRaid(JSONObject json) {
-        double targetKm =
-                json.optDouble("target_distance", 0) / 1000.0;
-
-        double currentKm =
-                json.optDouble("current_distance", 0) / 1000.0;
-
-        double myKm =
-                json.optDouble("my_distance", 0) / 1000.0;
-
-        double progressPercent =
-                json.optDouble("progress_percent", 0);
-
-        double remainKm = Math.max(targetKm - currentKm, 0);
-
-        boolean isCompleted =
-                json.optBoolean("is_completed", false);
-
-        int rewardExp =
-                json.optInt("reward_exp", 200);
-=======
->>>>>>> personal/master
+                JSONObject json = RunCatchApi.get(
+                        "/community-raids/" + RunCatchApi.encode(userId));
 
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) {
@@ -1026,7 +905,6 @@ public class CommunityActivity extends BaseActivity {
                         ).show();
                     }
                 });
-
             }
         });
     }
@@ -1062,21 +940,8 @@ public class CommunityActivity extends BaseActivity {
                         targetKm
                 ));
 
-<<<<<<< HEAD
-        ProgressBar progressBar = findViewById(R.id.raidProgress);
-
-        progressBar.setMax(100);
-        progressBar.setProgress(
-                (int) Math.max(
-                        0,
-                        Math.min(100, Math.round(progressPercent))
-                )
-        );
-=======
         // 진행률
-        ProgressBar progressBar =
-                findViewById(R.id.raidProgress);
->>>>>>> personal/master
+        ProgressBar progressBar = findViewById(R.id.raidProgress);
 
         progressBar.setMax(100);
         progressBar.setProgress(
@@ -1111,10 +976,7 @@ public class CommunityActivity extends BaseActivity {
         ((TextView) findViewById(R.id.raidDdayText))
                 .setText("D-" + dDay);
 
-<<<<<<< HEAD
-=======
         // 레이드 보상 및 완료 상태
->>>>>>> personal/master
         TextView rewardTitle =
                 findViewById(R.id.raidRewardTitleText);
 

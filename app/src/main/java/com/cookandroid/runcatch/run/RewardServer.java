@@ -58,7 +58,7 @@ public class RewardServer {
                 JSONObject body = new JSONObject();
                 body.put("user_id", record.userId);
                 body.put("run_date", record.runDate);
-                // 서버는 CITY, PARK, FOREST, RIVER, LAKE만 받음 (EnvironmentFeature 상수와 같음)
+                // 서버는 CITY를 포함한 10가지 환경을 받음 (models.py의 Environment와 일치)
                 if (finalEnvironment != null) body.put("environment", finalEnvironment);
                 body.put("distance", record.distance);
                 body.put("duration", record.duration);

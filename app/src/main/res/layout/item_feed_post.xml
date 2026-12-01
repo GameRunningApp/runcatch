@@ -131,10 +131,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-<<<<<<< HEAD
-=======
         <!-- 반응이 많아지면 가로로 스크롤 -->
->>>>>>> personal/master
         <HorizontalScrollView
             android:id="@+id/feedReactionScroll"
             android:layout_width="0dp"
@@ -168,10 +165,7 @@
                     android:layout_marginStart="6dp"
                     android:text="💪 0" />
 
-<<<<<<< HEAD
-=======
                 <!-- 누르면 휴대폰 전체 이모지 선택창 -->
->>>>>>> personal/master
                 <TextView
                     android:id="@+id/feedAddReactionChip"
                     style="@style/ReactionChip"
