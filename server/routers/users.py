@@ -6,7 +6,8 @@ import pymysql
 from fastapi import APIRouter, HTTPException
 from config import now_kst
 from db import db_cursor
-from models import UserCreate, NicknameUpdate
+from models import UserCreate, NicknameUpdate, MailLookup, UserLogin, PasswordUpdate
+from services.passwords import hash_password, check_password
 
 router = APIRouter()
 
@@ -36,9 +37,12 @@ def create_user(user: UserCreate):
             if any(row["mail"] == user.mail for row in rows):
                 raise HTTPException(status_code=409, detail=MAIL_TAKEN)
 
+            # 이메일 회원가입은 비밀번호를 해시로 저장 → 다른 기기에서도 POST /users/login으로 로그인
+            password_hash = hash_password(user.password) if user.password else None
             cur.execute(
-                "INSERT INTO `user` (user_id, nickname, mail, created_at) VALUES (%s, %s, %s, %s)",
-                (user_id, user.nickname, user.mail, now_kst()),
+                "INSERT INTO `user` (user_id, nickname, mail, password_hash, created_at)"
+                " VALUES (%s, %s, %s, %s, %s)",
+                (user_id, user.nickname, user.mail, password_hash, now_kst()),
             )
 
     except pymysql.err.IntegrityError as error:
@@ -58,6 +62,76 @@ def create_user(user: UserCreate):
         "user_id": user_id,
         "nickname": user.nickname,
     }
+
+INVALID_LOGIN = "invalid_login"
+USER_NOT_FOUND = "user_not_found"
+
+
+@router.post("/users/login")
+def login(body: UserLogin):
+    """
+    이메일 로그인. 앱 기기 DB에 계정이 없어도(다른 기기에서 가입) 서버 기준으로 로그인한다.
+    이메일 · 비밀번호 중 무엇이 틀렸는지는 알려주지 않는다.
+    """
+    with db_cursor() as cur:
+        cur.execute(
+            "SELECT user_id, nickname, password_hash FROM `user` WHERE mail = %s",
+            (body.mail,),
+        )
+        row = cur.fetchone()
+
+    if row is None or not check_password(body.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail=INVALID_LOGIN)
+
+    return {
+        "user_id": row["user_id"],
+        "nickname": row["nickname"],
+    }
+
+
+@router.post("/users/lookup")
+def lookup_user(body: MailLookup):
+    """
+    간편 로그인(카카오 · 구글) : 다른 기기에서 이미 가입한 계정이 있는지 이메일로 찾는다.
+    이메일은 개인정보라 URL 대신 body로 받는다.
+
+    [테스트용] 지금은 이메일만으로 찾는다.
+    TODO(배포): 카카오 · 구글 토큰을 받아 서버에서 진짜인지 확인한 뒤 찾도록 바꿔야 함
+    """
+    with db_cursor() as cur:
+        cur.execute(
+            "SELECT user_id, nickname FROM `user` WHERE mail = %s",
+            (body.mail,),
+        )
+        row = cur.fetchone()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
+
+    return {
+        "user_id": row["user_id"],
+        "nickname": row["nickname"],
+    }
+
+
+@router.put("/users/{user_id}/password")
+def update_password(user_id: str, body: PasswordUpdate):
+    """
+    비밀번호 변경 (비밀번호 찾기 · 설정 화면). 서버에도 바꿔야 다른 기기에서 새 비밀번호로 로그인된다.
+
+    [테스트용] 회원 탈퇴 API처럼 지금은 인증 없이 user_id만으로 바꾼다.
+    TODO(배포): 로그인 토큰 확인 후 바꾸도록 해야 함
+    """
+    with db_cursor() as cur:
+        cur.execute(
+            "UPDATE `user` SET password_hash = %s WHERE user_id = %s",
+            (hash_password(body.password), user_id),
+        )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
+
+    return {"user_id": user_id}
+
 
 @router.put("/users/{user_id}/nickname")
 def update_nickname(user_id: str, nickname_data: NicknameUpdate):

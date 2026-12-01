@@ -9,10 +9,33 @@ from pydantic import BaseModel, Field
 Environment = Literal["CITY", "PARK", "FOREST", "RIVER", "LAKE"]
 
 
+MAIL_PATTERN = r"^[^@\s]+@[^@\s]+$"
+# 앱 SignUpActivity 규칙과 같음 (8자 이상, 영문 + 숫자는 앱에서 검사)
+PASSWORD_FIELD = dict(min_length=8, max_length=64)
+
+
 class UserCreate(BaseModel):
     # 회원가입 시 화면에 표시할 닉네임과 이메일을 전달받음
     nickname: str = Field(min_length=2, max_length=10)
-    mail: str = Field(min_length=3, max_length=255, pattern=r"^[^@\s]+@[^@\s]+$")
+    mail: str = Field(min_length=3, max_length=255, pattern=MAIL_PATTERN)
+    # 이메일 회원가입이면 비밀번호도 받아 서버에 해시로 저장 (간편 로그인은 None)
+    password: Optional[str] = Field(default=None, **PASSWORD_FIELD)
+
+
+class MailLookup(BaseModel):
+    # 간편 로그인 : 다른 기기에서 가입한 계정이 있는지 이메일로 찾기
+    mail: str = Field(min_length=3, max_length=255, pattern=MAIL_PATTERN)
+
+
+class UserLogin(BaseModel):
+    # 이메일 로그인 : 서버에 저장된 비밀번호 해시와 비교
+    mail: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=1, max_length=64)
+
+
+class PasswordUpdate(BaseModel):
+    # 비밀번호 찾기 · 설정 화면 비밀번호 변경
+    password: str = Field(**PASSWORD_FIELD)
 
 
 class RunCreate(BaseModel):

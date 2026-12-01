@@ -116,7 +116,7 @@ public class SignUpActivity extends BaseActivity {
         // 다른 폰과 닉네임 · 이메일이 겹치면 서버 데이터가 섞이므로 서버(POST /users)에 먼저 등록
         signUpButton.setEnabled(false);
         new Thread(() -> {
-            RegistrationResult result = registerOnServer(nickname, email);
+            RegistrationResult result = registerOnServer(nickname, email, password);
 
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
@@ -145,11 +145,13 @@ public class SignUpActivity extends BaseActivity {
     }
 
     // 서버에서 내부 user_id를 생성하고 반환한다
-    private RegistrationResult registerOnServer(String nickname, String email) {
+    // [로그인 다른 기기] 비밀번호도 서버에 보내 해시로 저장 → 다른 기기에서도 POST /users/login으로 로그인
+    private RegistrationResult registerOnServer(String nickname, String email, String password) {
         try {
             JSONObject body = new JSONObject();
             body.put("nickname", nickname);
             body.put("mail", email);
+            body.put("password", password);
 
             JSONObject response = RunCatchApi.post("/users", body);
 
@@ -181,7 +183,7 @@ public class SignUpActivity extends BaseActivity {
         }
     }
 
-    // 서버 등록이 끝난 뒤 이 폰의 user 테이블에 저장 (비밀번호는 로컬에만 해시로 저장)
+    // 서버 등록이 끝난 뒤 이 폰의 user 테이블에도 저장 (비밀번호는 서버 · 이 폰 모두 해시로 저장)
     private void finishSignUp(RunCatchDbHelper db, String userId, String nickname, String email, String password) {
         if (!db.insertUser(email, userId, nickname, password)) {
             Toast.makeText(this, "회원가입에 실패했습니다", Toast.LENGTH_SHORT).show();
