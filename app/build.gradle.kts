@@ -4,13 +4,16 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
-// 간편 로그인 키는 GitHub에 올리지 않도록 local.properties에서 읽음 (없으면 빈 값 → 앱에서 "설정 필요" 안내)
+// 간편 로그인 앱 키 : 저장소의 gradle.properties에서 읽음 → 팀원은 따로 설정 없이 빌드
+// local.properties에 같은 이름이 있으면 그 값이 우선 (개인 테스트용 키). 둘 다 없으면 빈 값 → 앱에서 "설정 필요" 안내
 val localProps = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-val kakaoNativeAppKey: String = localProps.getProperty("KAKAO_NATIVE_APP_KEY", "")
-val googleWebClientId: String = localProps.getProperty("GOOGLE_WEB_CLIENT_ID", "")
+fun appKey(name: String): String =
+    localProps.getProperty(name) ?: (project.findProperty(name) as String?) ?: ""
+val kakaoNativeAppKey: String = appKey("KAKAO_NATIVE_APP_KEY")
+val googleWebClientId: String = appKey("GOOGLE_WEB_CLIENT_ID")
 
 android {
     namespace = "com.cookandroid.runcatch"

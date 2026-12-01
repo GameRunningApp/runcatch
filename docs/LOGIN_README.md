@@ -17,19 +17,24 @@
 | `settings.gradle.kts` | 카카오 SDK 저장소 |
 | `app/src/main/AndroidManifest.xml` | 카카오계정(웹) 로그인 후 앱으로 돌아오는 `AuthCodeHandlerActivity` |
 
-## 처음 설정 (팀원마다 한 번)
+## 처음 설정 (팀원은 따로 할 일 없음)
 
-### 1. 앱 키를 `local.properties`에 넣기
+### 1. 앱 키 : 저장소의 `gradle.properties` (따로 할 일 없음)
 
-프로젝트 루트의 `local.properties`(GitHub에 올라가지 않는 파일)에 두 줄을 추가합니다.
-값은 팀 단톡방에서 받습니다. **GitHub · 노션 등 공개된 곳에 키를 올리지 마세요.**
+카카오 네이티브 앱 키와 구글 웹 애플리케이션 클라이언트 ID는 프로젝트 루트의 `gradle.properties`에 들어 있어서,
+저장소를 받으면 설정 없이 바로 빌드됩니다 (`app/build.gradle.kts`가 읽어서 `BuildConfig`로 넘김).
+
+- 두 값은 앱 안에 그대로 들어가서 배포되는 **공개용 값**이라 저장소에 둡니다.
+  다른 앱이 가져가도 콘솔에 등록된 패키지명 + 서명(키 해시 · SHA-1)이 달라서 로그인이 막힙니다.
+- 개인 테스트용으로 다른 키를 쓰려면 `local.properties`에 같은 이름으로 넣으면 그 값이 우선합니다.
+- **절대 저장소에 넣지 않는 값** : 카카오 REST API 키 · Admin 키, 구글 client secret, 출시 키스토어와 비밀번호
 
 ```properties
 KAKAO_NATIVE_APP_KEY=카카오_네이티브_앱_키
 GOOGLE_WEB_CLIENT_ID=구글_웹_애플리케이션_클라이언트_ID
 ```
 
-- 카카오 : 카카오 디벨로퍼스 → 내 애플리케이션 → 앱 → **플랫폼 키 → 네이티브 앱 키**
+- 카카오 : 카카오 디벨로퍼스 → 앱 설정 → 앱 → **플랫폼 키 → 네이티브 앱 키**
 - 구글 : Google Cloud 콘솔 → API 및 서비스 → 사용자 인증 정보 → **웹 애플리케이션** 클라이언트 ID
   (Android 클라이언트 ID가 아님)
 
