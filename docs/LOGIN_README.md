@@ -35,25 +35,41 @@ GOOGLE_WEB_CLIENT_ID=구글_웹_애플리케이션_클라이언트_ID
 
 키가 비어 있으면 버튼을 눌렀을 때 "설정이 필요해요" 안내가 뜹니다.
 
-### 2. 내 노트북의 키 해시 · SHA-1 등록
+### 2. 키 해시 · SHA-1 : 팀 공용 디버그 키스토어 (따로 할 일 없음)
 
-노트북마다 디버그 키가 달라서, 등록하지 않으면 그 노트북에서 빌드한 앱은 간편 로그인이 실패합니다.
+디버그 빌드는 노트북마다 다른 `~/.android/debug.keystore` 대신 저장소의 **팀 공용 디버그 키스토어**
+`keystore/runcatch-debug.keystore`로 서명합니다 (`app/build.gradle.kts`의 `signingConfigs`).
+누구 노트북에서 빌드해도 서명이 같아서, 카카오 · 구글 콘솔에는 아래 값만 한 번 등록되어 있으면 됩니다.
+
+| 항목 | 값 |
+| --- | --- |
+| 카카오 키 해시 | `tPkjbvV1JBfdVRmPLDs/7o0qaAM=` |
+| SHA-1 (구글) | `B4:F9:23:6E:F5:75:24:17:DD:55:19:8F:2C:3B:3F:EE:8D:2A:68:03` |
+| SHA-256 | `30:D9:97:CD:4D:57:2E:BE:56:CF:C1:B4:07:9A:B8:85:BA:89:47:C1:D5:EC:D8:18:A8:6D:B1:B4:DC:EB:25:95` |
+| 별칭 · 비밀번호 | `androiddebugkey` / `android` (안드로이드 디버그 기본값) |
+
+- 카카오 디벨로퍼스 → 앱 → 플랫폼 → **Android** 키 해시 (패키지명 `com.cookandroid.runcatch`)
+- Google Cloud 콘솔 → **Android** OAuth 클라이언트 SHA-1 (패키지명 `com.cookandroid.runcatch`)
+- 콘솔 등록은 담당자(김시연)가 한 번만 합니다.
+
+**처음 한 번 : 기기의 앱 지우고 다시 설치.** 예전 노트북 키로 설치된 앱이 기기(에뮬레이터 · 핸드폰)에 있으면
+서명이 달라서 설치가 실패합니다 (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). 기기에서 런캐치를 삭제한 뒤 다시 실행하세요.
+앱을 지우면 그 기기의 로컬 DB(가입 정보 · 러닝 기록)도 지워집니다.
+
+값 확인 (키스토어가 바뀌었을 때만) :
 
 ```bash
 # 카카오 : 키 해시
-keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore \
-  -storepass android -keypass android | openssl sha1 -binary | openssl base64
+keytool -exportcert -alias androiddebugkey -keystore keystore/runcatch-debug.keystore \
+  -storepass android | openssl sha1 -binary | openssl base64
 
-# 구글 : SHA-1 (출력의 "SHA1:" 줄)
-keytool -list -v -alias androiddebugkey -keystore ~/.android/debug.keystore \
-  -storepass android -keypass android
+# 구글 : SHA-1 · SHA-256
+keytool -list -v -alias androiddebugkey -keystore keystore/runcatch-debug.keystore -storepass android
 ```
 
-- 카카오 디벨로퍼스 → 앱 → 플랫폼 → **Android**에 키 해시 추가 (패키지명 `com.cookandroid.runcatch`)
-- Google Cloud 콘솔 → **Android** OAuth 클라이언트에 SHA-1 추가 (패키지명 `com.cookandroid.runcatch`)
-
-콘솔에는 관리자만 들어갈 수 있으니, 출력값을 담당자(김시연)에게 보내 주세요.
-출시(원스토어) 전에는 출시용 키의 키 해시 · SHA-1도 등록해야 합니다.
+**출시(원스토어)** : 출시용 키스토어를 따로 만들어 그 키 해시 · SHA-1을 콘솔에 한 번 더 등록합니다.
+출시용 키스토어와 비밀번호는 **저장소에 올리지 않고** 팀장이 보관합니다 (자동 빌드를 쓰면 GitHub 시크릿).
+고객 기기마다 할 일은 없습니다. 모든 고객이 같은 출시 서명의 앱을 받기 때문입니다.
 
 ## 간편 로그인 흐름
 

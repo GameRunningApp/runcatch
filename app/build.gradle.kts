@@ -37,7 +37,22 @@ android {
         buildConfig = true
     }
 
+    // 팀 공용 디버그 키스토어 : 누구 노트북에서 빌드해도 같은 서명(키 해시 · SHA-1)이 되도록 저장소의 키스토어 사용
+    // → 카카오 · 구글 콘솔에는 이 키스토어의 지문만 한 번 등록하면 됨 (docs/LOGIN_README.md)
+    // 디버그(개발용) 전용이라 비밀번호도 안드로이드 기본값. 출시용 키스토어는 저장소에 올리지 않음
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/runcatch-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             optimization {
                 enable = false
