@@ -5,8 +5,21 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-# 앱 RunningService.getFinalEnvironment()가 보내는 러닝 환경 (앱 EnvironmentFeature 상수와 같음)
-Environment = Literal["CITY", "PARK", "FOREST", "RIVER", "LAKE"]
+
+# 앱 RunningService.getFinalEnvironment()가 보내는 러닝 환경
+Environment = Literal[
+    "CITY",
+    "PARK",
+    "FOREST",
+    "RIVER",
+    "LAKE",
+    "SPORTS_GROUND",
+    "GREEN_SPACE",
+    "MOUNTAIN",
+    "WETLAND",
+    "TRAIL"
+]
+
 
 
 MAIL_PATTERN = r"^[^@\s]+@[^@\s]+$"

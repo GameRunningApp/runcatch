@@ -12,7 +12,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class EnvironmentDataLoader {
 
@@ -23,11 +25,10 @@ public class EnvironmentDataLoader {
 
         ArrayList<EnvironmentFeature> features = new ArrayList<>();
 
-        int parkCount = 0;
-        int forestCount = 0;
-        int riverCount = 0;
-        int lakeCount = 0;
-        int riverGeometryCount = 0;
+        Map<String, Integer> categoryCounts = new HashMap<>();
+        Map<String, Integer> geometryCounts = new HashMap<>();
+
+        int skippedCount = 0;
 
         try (
                 InputStream inputStream =
@@ -49,122 +50,280 @@ public class EnvironmentDataLoader {
                 jsonBuilder.append(line);
             }
 
-            // Overpass JSON 파싱
+            // 새 환경 JSON 파싱
             JSONObject root = new JSONObject(jsonBuilder.toString());
-            JSONArray elements = root.getJSONArray("elements");
+            JSONArray featureArray = root.getJSONArray("features");
 
-            for (int i = 0; i < elements.length(); i++) {
+            for (int i = 0; i < featureArray.length(); i++) {
 
-                JSONObject item = elements.getJSONObject(i);
+                JSONObject item = featureArray.optJSONObject(i);
+
+                if (item == null) {
+                    skippedCount++;
+                    continue;
+                }
 
                 // OSM 기본 정보
-                String osmType = item.optString("type");
-                long osmId = item.optLong("id");
+                String osmType = item.optString("osm_type", "");
+                long osmId = item.optLong("osm_id", -1);
 
-                // 태그 정보
-                JSONObject tags = item.optJSONObject("tags");
+                // 환경 카테고리 목록
+                JSONArray categoryArray = item.optJSONArray("categories");
 
-                if (tags == null) {
+                if (categoryArray == null || categoryArray.length() == 0) {
+                    skippedCount++;
                     continue;
                 }
 
-                String category = getCategory(tags);
+                List<String> categories = new ArrayList<>();
 
-                // 필요한 환경이 아니면 제외
-                if (category == null) {
+                for (int j = 0; j < categoryArray.length(); j++) {
+
+                    String category = categoryArray.optString(j, "");
+
+                    if (!category.isEmpty()
+                            && !categories.contains(category)) {
+                        categories.add(category);
+                    }
+                }
+
+                if (categories.isEmpty()) {
+                    skippedCount++;
                     continue;
                 }
 
-                String name = tags.optString("name", "");
+                // 환경 이름
+                String name = item.optString("name", "");
+
+                // Geometry 정보
+                JSONObject geometryObject =
+                        item.optJSONObject("geometry");
+
+                if (geometryObject == null) {
+                    skippedCount++;
+                    continue;
+                }
+
+                String geometryType =
+                        geometryObject.optString("type", "");
+
+                JSONArray coordinates =
+                        geometryObject.optJSONArray("coordinates");
+
+                if (coordinates == null) {
+                    skippedCount++;
+                    continue;
+                }
 
                 double latitude = 0;
                 double longitude = 0;
 
-                // 하천의 전체 경로 좌표
-                List<double[]> geometry = new ArrayList<>();
+                // 선형 geometry
+                List<List<double[]>> lineParts = null;
 
-                if (EnvironmentFeature.RIVER.equals(category)) {
+                // 다각형 geometry
+                List<List<List<double[]>>> polygonParts = null;
 
-                    JSONArray geometryArray =
-                            item.optJSONArray("geometry");
+                boolean validGeometry = false;
 
-                    if (geometryArray != null) {
+                switch (geometryType) {
 
-                        for (int j = 0; j < geometryArray.length(); j++) {
+                    case EnvironmentFeature.POINT: {
 
-                            JSONObject coordinate =
-                                    geometryArray.getJSONObject(j);
+                        double[] point = parseCoordinate(coordinates);
 
-                            double pointLatitude =
-                                    coordinate.getDouble("lat");
-
-                            double pointLongitude =
-                                    coordinate.getDouble("lon");
-
-                            geometry.add(new double[]{
-                                    pointLatitude,
-                                    pointLongitude
-                            });
+                        if (point == null) {
+                            break;
                         }
+
+                        latitude = point[0];
+                        longitude = point[1];
+
+                        validGeometry = true;
+                        break;
                     }
 
-                    // 하천 경로가 없거나 선분을 만들 수 없으면 제외
-                    if (geometry.size() < 2) {
-                        continue;
+                    case EnvironmentFeature.LINE_STRING: {
+
+                        List<double[]> path =
+                                parseCoordinateList(coordinates);
+
+                        if (path.size() < 2) {
+                            break;
+                        }
+
+                        lineParts = new ArrayList<>();
+                        lineParts.add(path);
+
+                        latitude = path.get(0)[0];
+                        longitude = path.get(0)[1];
+
+                        validGeometry = true;
+                        break;
                     }
 
-                    // 첫 번째 좌표를 대표 좌표로 저장
-                    latitude = geometry.get(0)[0];
-                    longitude = geometry.get(0)[1];
+                    case EnvironmentFeature.MULTI_LINE_STRING: {
 
-                    riverCount++;
-                    riverGeometryCount++;
+                        lineParts = new ArrayList<>();
 
-                } else {
+                        for (int j = 0; j < coordinates.length(); j++) {
 
-                    // 공원, 숲, 호수는 중앙 좌표 사용
-                    JSONObject center = item.optJSONObject("center");
+                            JSONArray lineArray =
+                                    coordinates.optJSONArray(j);
 
-                    if (center == null) {
-                        continue;
+                            if (lineArray == null) {
+                                continue;
+                            }
+
+                            List<double[]> path =
+                                    parseCoordinateList(lineArray);
+
+                            if (path.size() >= 2) {
+                                lineParts.add(path);
+                            }
+                        }
+
+                        if (lineParts.isEmpty()) {
+                            break;
+                        }
+
+                        double[] firstPoint = lineParts.get(0).get(0);
+
+                        latitude = firstPoint[0];
+                        longitude = firstPoint[1];
+
+                        validGeometry = true;
+                        break;
                     }
 
-                    latitude = center.optDouble("lat", 0);
-                    longitude = center.optDouble("lon", 0);
+                    case EnvironmentFeature.POLYGON: {
 
-                    if (EnvironmentFeature.PARK.equals(category)) {
-                        parkCount++;
+                        List<List<double[]>> polygon =
+                                parsePolygonCoordinates(coordinates);
 
-                    } else if (EnvironmentFeature.FOREST.equals(category)) {
-                        forestCount++;
+                        if (polygon == null) {
+                            break;
+                        }
 
-                    } else if (EnvironmentFeature.LAKE.equals(category)) {
-                        lakeCount++;
+                        polygonParts = new ArrayList<>();
+                        polygonParts.add(polygon);
+
+                        double[] firstPoint = polygon.get(0).get(0);
+
+                        latitude = firstPoint[0];
+                        longitude = firstPoint[1];
+
+                        validGeometry = true;
+                        break;
                     }
+
+                    case EnvironmentFeature.MULTI_POLYGON: {
+
+                        polygonParts = new ArrayList<>();
+
+                        for (int j = 0; j < coordinates.length(); j++) {
+
+                            JSONArray polygonArray =
+                                    coordinates.optJSONArray(j);
+
+                            if (polygonArray == null) {
+                                continue;
+                            }
+
+                            List<List<double[]>> polygon =
+                                    parsePolygonCoordinates(polygonArray);
+
+                            if (polygon != null) {
+                                polygonParts.add(polygon);
+                            }
+                        }
+
+                        if (polygonParts.isEmpty()) {
+                            break;
+                        }
+
+                        double[] firstPoint =
+                                polygonParts.get(0).get(0).get(0);
+
+                        latitude = firstPoint[0];
+                        longitude = firstPoint[1];
+
+                        validGeometry = true;
+                        break;
+                    }
+
+                    default:
+
+                        Log.w(TAG,
+                                "지원하지 않는 geometry 유형: "
+                                        + geometryType);
+                        break;
+                }
+
+                if (!validGeometry) {
+                    skippedCount++;
+                    continue;
                 }
 
                 // EnvironmentFeature 생성
-                EnvironmentFeature feature = new EnvironmentFeature(
-                        osmType,
-                        osmId,
-                        category,
-                        name,
-                        latitude,
-                        longitude,
-                        geometry.isEmpty() ? null : geometry
-                );
+                EnvironmentFeature feature =
+                        new EnvironmentFeature(
+                                osmType,
+                                osmId,
+                                categories,
+                                name,
+                                geometryType,
+                                latitude,
+                                longitude,
+                                lineParts,
+                                polygonParts
+                        );
 
                 features.add(feature);
+
+                // 카테고리별 로딩 수 집계
+                for (String category : categories) {
+
+                    Integer count = categoryCounts.get(category);
+
+                    categoryCounts.put(
+                            category,
+                            count == null ? 1 : count + 1
+                    );
+                }
+
+                // Geometry 유형별 로딩 수 집계
+                Integer geometryCount =
+                        geometryCounts.get(geometryType);
+
+                geometryCounts.put(
+                        geometryType,
+                        geometryCount == null ? 1 : geometryCount + 1
+                );
             }
 
             // 로딩 결과 로그
             Log.d(TAG, "환경 데이터 로딩 성공");
             Log.d(TAG, "전체 환경 데이터: " + features.size() + "개");
-            Log.d(TAG, "공원: " + parkCount);
-            Log.d(TAG, "숲: " + forestCount);
-            Log.d(TAG, "하천: " + riverCount);
-            Log.d(TAG, "호수: " + lakeCount);
-            Log.d(TAG, "하천 경로 좌표 로딩: " + riverGeometryCount + "개");
+            Log.d(TAG, "제외된 데이터: " + skippedCount + "개");
+
+            Log.d(TAG, "카테고리별 데이터:");
+
+            for (Map.Entry<String, Integer> entry
+                    : categoryCounts.entrySet()) {
+
+                Log.d(TAG,
+                        entry.getKey() + ": " + entry.getValue() + "개");
+            }
+
+            Log.d(TAG, "Geometry 유형별 데이터:");
+
+            for (Map.Entry<String, Integer> entry
+                    : geometryCounts.entrySet()) {
+
+                Log.d(TAG,
+                        entry.getKey() + ": " + entry.getValue() + "개");
+            }
 
         } catch (Exception e) {
 
@@ -174,34 +333,100 @@ public class EnvironmentDataLoader {
         return features;
     }
 
-    // OSM 태그를 앱에서 사용하는 환경 종류로 변환
-    private static String getCategory(JSONObject tags) {
+    // GeoJSON 좌표 하나를 [위도, 경도] 순서로 변환
+    private static double[] parseCoordinate(JSONArray coordinate) {
 
-        String waterway = tags.optString("waterway", "");
-
-        if ("river".equals(waterway)
-                || "stream".equals(waterway)
-                || "canal".equals(waterway)) {
-
-            return EnvironmentFeature.RIVER;
+        if (coordinate == null || coordinate.length() < 2) {
+            return null;
         }
 
-        if ("park".equals(tags.optString("leisure", ""))) {
-            return EnvironmentFeature.PARK;
+        try {
+
+            // GeoJSON은 [경도, 위도] 순서
+            double longitude = coordinate.getDouble(0);
+            double latitude = coordinate.getDouble(1);
+
+            return new double[]{
+                    latitude,
+                    longitude
+            };
+
+        } catch (Exception e) {
+
+            return null;
+        }
+    }
+
+    // LineString 좌표 배열 파싱
+    private static List<double[]> parseCoordinateList(
+            JSONArray coordinates
+    ) {
+
+        List<double[]> points = new ArrayList<>();
+
+        for (int i = 0; i < coordinates.length(); i++) {
+
+            JSONArray coordinate =
+                    coordinates.optJSONArray(i);
+
+            double[] point = parseCoordinate(coordinate);
+
+            if (point != null) {
+                points.add(point);
+            }
         }
 
-        if ("forest".equals(tags.optString("landuse", ""))
-                || "wood".equals(tags.optString("natural", ""))) {
+        return points;
+    }
 
-            return EnvironmentFeature.FOREST;
+
+    // Polygon 좌표 파싱
+    // 첫 번째 ring은 반드시 외곽선이어야 하며,
+    // 나머지 ring은 내부 구멍으로 보관
+    private static List<List<double[]>> parsePolygonCoordinates(
+            JSONArray coordinates
+    ) {
+
+        List<List<double[]>> rings = new ArrayList<>();
+
+        for (int i = 0; i < coordinates.length(); i++) {
+
+            JSONArray ringArray =
+                    coordinates.optJSONArray(i);
+
+            if (ringArray == null) {
+                if (i == 0) {
+                    return null;
+                }
+                continue;
+            }
+
+            List<double[]> ring =
+                    parseCoordinateList(ringArray);
+
+            // 첫 번째 외곽선이 잘못되었다면
+            // 해당 Polygon 전체를 사용하지 않음
+            if (i == 0) {
+
+                if (ring.size() < 4) {
+                    return null;
+                }
+
+                rings.add(ring);
+
+            } else {
+
+                // 내부 구멍은 유효한 경우에만 추가
+                if (ring.size() >= 4) {
+                    rings.add(ring);
+                }
+            }
         }
 
-        if ("water".equals(tags.optString("natural", ""))
-                || "lake".equals(tags.optString("water", ""))) {
-
-            return EnvironmentFeature.LAKE;
+        if (rings.isEmpty()) {
+            return null;
         }
 
-        return null;
+        return rings;
     }
 }
