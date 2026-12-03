@@ -117,18 +117,20 @@ def lookup_user(body: MailLookup):
 @router.put("/users/{user_id}/password")
 def update_password(user_id: str, body: PasswordUpdate):
     """
-    비밀번호 변경 (비밀번호 찾기 · 설정 화면). 서버에도 바꿔야 다른 기기에서 새 비밀번호로 로그인된다.
-
-    [테스트용] 회원 탈퇴 API처럼 지금은 인증 없이 user_id만으로 바꾼다.
-    TODO(배포): 로그인 토큰 확인 후 바꾸도록 해야 함
+    설정 화면 비밀번호 변경. 지금 비밀번호가 맞을 때만 바꾼다.
+    서버 비밀번호가 없는 계정(예전 계정 · 간편 로그인)은 401 → 비밀번호 찾기(메일 인증)로 설정
     """
     with db_cursor() as cur:
+        cur.execute("SELECT password_hash FROM `user` WHERE user_id = %s FOR UPDATE", (user_id,))
+        row = cur.fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
+        if not check_password(body.current_password, row["password_hash"]):
+            raise HTTPException(status_code=401, detail=INVALID_LOGIN)
         cur.execute(
             "UPDATE `user` SET password_hash = %s WHERE user_id = %s",
             (hash_password(body.password), user_id),
         )
-        if cur.rowcount == 0:
-            raise HTTPException(status_code=404, detail=USER_NOT_FOUND)
 
     return {"user_id": user_id}
 
