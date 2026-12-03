@@ -1,5 +1,6 @@
 package com.cookandroid.runcatch.ui.auth;
 
+import com.cookandroid.runcatch.BuildConfig;
 import com.cookandroid.runcatch.R;
 import com.cookandroid.runcatch.core.Session;
 import com.cookandroid.runcatch.core.local.RunCatchDbHelper;
@@ -13,6 +14,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
 import android.util.Patterns;
+import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -105,13 +107,19 @@ public class LoginActivity extends BaseActivity {
                 SocialLogin.loginWithGoogle(this, socialLoginCallback("구글")));
 
         // 비밀번호 찾기 → 바꾸고 나면 이메일을 채우고 비밀번호 입력으로
+        // 출시용(release) 빌드에서는 숨김 : 메일 발송 서버가 아직 없어서 인증번호를 화면에 띄우는
+        // 테스트 방식이라, 이메일만 알면 남의 비밀번호를 바꿀 수 있음. 메일 발송을 붙이면 다시 보이게 할 것
         TextView forgotPasswordText = findViewById(R.id.forgotPasswordText);
-        forgotPasswordText.setOnClickListener(v ->
-                PasswordReset.start(this, emailEditText.getText().toString().trim(), email -> {
-                    emailEditText.setText(email);
-                    passwordEditText.setText("");
-                    passwordEditText.requestFocus();
-                }));
+        if (BuildConfig.DEBUG) {
+            forgotPasswordText.setOnClickListener(v ->
+                    PasswordReset.start(this, emailEditText.getText().toString().trim(), email -> {
+                        emailEditText.setText(email);
+                        passwordEditText.setText("");
+                        passwordEditText.requestFocus();
+                    }));
+        } else {
+            forgotPasswordText.setVisibility(View.GONE);
+        }
 
         TextView signUpText = findViewById(R.id.signUpText);
 
