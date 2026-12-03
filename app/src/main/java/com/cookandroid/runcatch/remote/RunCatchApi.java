@@ -24,7 +24,7 @@ public final class RunCatchApi {
 
     // 에뮬레이터에서 PC의 로컬 백엔드에 접속하는 주소
     // [백엔드] 실제 서버 배포 시 서버 주소로 변경
-    public static final String BASE_URL = "http://127.0.0.1:8000";
+    public static final String BASE_URL = "https://runcatch.duckdns.org";
 
     private static final int TIMEOUT_MS = 5000;
 
