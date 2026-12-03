@@ -51,14 +51,18 @@ public class RunCharacter {
             new RunCharacter(14, "🦄", "유니콘", CharacterCategory.LEAGUE,
                     "월간 리그 1위", "이번 달 리그 정상에 도전해보세요",
                     "리그 1위에게만 나타나는 전설의 러너"),
-            new RunCharacter(15, "임시", "플레어", CharacterCategory.DISTANCE,
-                    "임시", "임시", "임시"),
+            new RunCharacter(15, "🐆", "플레어", CharacterCategory.DISTANCE,
+                    "주간 최고 페이스 갱신 1회", "이번 주 내 기록보다 빠르게 달려보세요",
+                    "어제의 나를 앞지르는 불꽃 러너"),
             new RunCharacter(16, "🐫", "낙타", CharacterCategory.DISTANCE,
-                    "임시", "임시", "임시"),
+                    "한 번에 5Km 이상 러닝", "쉬지 않고 멀리 달려보세요",
+                    "지치지 않는 사막의 장거리 러너"),
             new RunCharacter(17, "🐦", "나래", CharacterCategory.DISTANCE,
-                    "임시", "임시", "임시"),
+                    "첫 러닝 완료", "거리와 상관없이 첫 러닝을 마쳐보세요",
+                    "첫걸음을 함께하는 러닝 친구"),
             new RunCharacter(18, "🐦", "로드러너", CharacterCategory.DISTANCE,
-                    "임시", "임시", "임시")));
+                    "한 번에 3Km 이상 러닝", "한 번에 3Km를 달려보세요",
+                    "길 위를 질주하는 날쌘 러너")));
 
     public final int id;
     public final String emoji;

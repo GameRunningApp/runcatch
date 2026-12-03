@@ -7,22 +7,16 @@ import com.cookandroid.runcatch.core.domain.RunStreak;
 import com.cookandroid.runcatch.core.local.RunCatchDbHelper;
 import com.cookandroid.runcatch.ui.common.BaseActivity;
 
-import android.database.Cursor;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 
 
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -43,8 +37,6 @@ public class RecordActivity extends BaseActivity {
     private static final float[] SAMPLE_PACE_SECONDS = {
             332f, 326f, 318f, 316f, 320f, 324f, 331f, 349f, 366f, 371f, 368f};
 
-    // 임시 DB 테이블 표시에서 테이블당 최대 행 수 (gps_point는 행이 많아질 수 있음)
-    private static final int MAX_DEBUG_ROWS = 300;
 
     private List<RunRecord> records;
     private final float[][] chartSeries = new float[RunChartView.Metric.values().length][];
@@ -74,12 +66,6 @@ public class RecordActivity extends BaseActivity {
             expanded = !expanded;
             bindRecords();
         });
-
-        // TODO(임시): DB 테이블 확인용. 확인이 끝나면 레이아웃의 debugTableCard와 함께 삭제
-        LinearLayout debugTableContainer = findViewById(R.id.debugTableContainer);
-        addDebugTable(debugTableContainer, RunCatchDbHelper.TABLE_USER, "mail");
-        addDebugTable(debugTableContainer, RunCatchDbHelper.TABLE_RUNNING_RECORD, "running_number DESC");
-        addDebugTable(debugTableContainer, RunCatchDbHelper.TABLE_GPS_POINT, "running_number DESC, sequence");
     }
     private int dayIndex(Calendar cal) {
         // Calendar.DAY_OF_WEEK는 일요일 1 ~ 토요일 7
@@ -300,77 +286,5 @@ public class RecordActivity extends BaseActivity {
             return hours + "시간 " + minutes + "분";
         }
         return minutes + "분";
-    }
-
-    // ===== 임시: DB 테이블 확인용 =====
-    private void addDebugTable(LinearLayout container, String table, String orderBy) {
-        String body;
-        int rowCount;
-        try (Cursor c = RunCatchDbHelper.getInstance(this).getReadableDatabase().rawQuery(
-                "SELECT * FROM " + table + " ORDER BY " + orderBy, null)) {
-            rowCount = c.getCount();
-            body = formatTable(c);
-        }
-
-        TextView title = new TextView(this);
-        title.setText(table + " (" + rowCount + "행)");
-        title.setTextSize(14);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setTextColor(getColor(R.color.text_primary));
-        title.setPadding(0, Math.round(16 * getResources().getDisplayMetrics().density), 0, 8);
-        container.addView(title);
-
-        TextView content = new TextView(this);
-        content.setText(body);
-        content.setTypeface(Typeface.MONOSPACE);
-        content.setTextSize(11);
-        content.setTextColor(getColor(R.color.text_primary));
-        content.setTextIsSelectable(true);
-
-        // 열이 많아 화면을 넘어가면 가로 스크롤
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        scroll.addView(content);
-        container.addView(scroll);
-    }
-
-    private String formatTable(Cursor c) {
-        int columnCount = c.getColumnCount();
-        List<String[]> rows = new ArrayList<>();
-        rows.add(c.getColumnNames());
-
-        SimpleDateFormat dateFormat = new SimpleDateFormat("yy/MM/dd HH:mm:ss", Locale.US);
-        while (rows.size() <= MAX_DEBUG_ROWS && c.moveToNext()) {
-            String[] row = new String[columnCount];
-            for (int i = 0; i < columnCount; i++) {
-                if (c.isNull(i)) {
-                    row[i] = "NULL";
-                } else if ("run_date".equals(c.getColumnName(i))) {
-                    row[i] = dateFormat.format(new Date(c.getLong(i)));
-                } else {
-                    row[i] = c.getString(i);
-                }
-            }
-            rows.add(row);
-        }
-
-        // 열마다 가장 긴 값에 맞춰 너비 계산
-        int[] widths = new int[columnCount];
-        for (String[] row : rows) {
-            for (int i = 0; i < columnCount; i++) {
-                widths[i] = Math.max(widths[i], row[i].length());
-            }
-        }
-
-        StringBuilder sb = new StringBuilder();
-        for (String[] row : rows) {
-            for (int i = 0; i < columnCount; i++) {
-                sb.append(String.format(Locale.US, "%-" + (widths[i] + 2) + "s", row[i]));
-            }
-            sb.append('\n');
-        }
-        if (c.getCount() > MAX_DEBUG_ROWS) {
-            sb.append("... (").append(c.getCount() - MAX_DEBUG_ROWS).append("행 생략)");
-        }
-        return sb.toString();
     }
 }

@@ -62,6 +62,7 @@ public class CommunityActivity extends BaseActivity {
     private View communityScroll;
     private LinearLayout groupJoinScreen;
     private TextView groupJoinActionButton;
+    private TextView groupJoinDescription;
 
     private final ExecutorService networkExecutor =
             Executors.newSingleThreadExecutor();
@@ -95,6 +96,7 @@ public class CommunityActivity extends BaseActivity {
         communityScroll = findViewById(R.id.communityScroll);
         groupJoinScreen = findViewById(R.id.groupJoinScreen);
         groupJoinActionButton = findViewById(R.id.groupJoinActionButton);
+        groupJoinDescription = findViewById(R.id.groupJoinDescription);
 
         communityScroll.setVisibility(View.GONE);
         groupJoinScreen.setVisibility(View.GONE);
@@ -134,9 +136,11 @@ public class CommunityActivity extends BaseActivity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
 
-                    Toast.makeText(this,
-                            "그룹 정보를 불러오지 못했습니다: " + e.getMessage(),
-                            Toast.LENGTH_LONG).show();
+                    // 빈 화면 대신 안내 문구 표시
+                    showNotJoinedGroup();
+                    groupJoinActionButton.setVisibility(View.GONE);
+                    groupJoinDescription.setText(
+                            "커뮤니티 정보를 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요.");
                 });
             }
         });
@@ -193,6 +197,7 @@ public class CommunityActivity extends BaseActivity {
 
         groupJoinButton.setVisibility(View.GONE);
 
+        groupJoinActionButton.setVisibility(View.VISIBLE);
         groupJoinActionButton.setText("그룹 참여하기");
         groupJoinActionButton.setEnabled(true);
         groupJoinActionButton.setAlpha(1.0f);
@@ -228,9 +233,9 @@ public class CommunityActivity extends BaseActivity {
                     groupJoinActionButton.setText("그룹 참여하기");
                     groupJoinActionButton.setAlpha(1.0f);
 
-                    Toast.makeText(this,
-                            "그룹 참여에 실패했습니다: " + e.getMessage(),
-                            Toast.LENGTH_LONG).show();
+                    // 서버가 알려준 미충족 조건 (예: 러닝 기록 3회 미만)을 화면에 유지
+                    groupJoinDescription.setText(
+                            "그룹 참여 조건을 충족하지 못했습니다.\n" + e.getMessage());
                 });
             }
         });

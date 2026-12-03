@@ -29,13 +29,12 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
     // 3: 도감 v2 캐릭터 id로 변경
     // 4: 처음 시작할 때 캐릭터 없이 시작 (토끼 기본 지급 제거)
     // 5: user_character에 exp(누적 경험치) 추가. 4에서 올라올 때는 기존 데이터를 유지한다
-    // 6: my 페이지 확인용 임시 캐릭터 16~18 지급. 5에서 올라올 때는 기존 데이터를 유지한다
+    // 6: my 페이지 확인용 임시 캐릭터 15~18 지급 (9에서 회수). 5에서 올라올 때는 기존 데이터를 유지한다
     // 7: running_record에 environment(러닝 환경) 추가, 임시 유저 "aaa" 대신 회원가입 사용.
     //    4~6에서 올라올 때는 기존 데이터를 유지한다
     // 8: user 테이블에 nickname 추가. 기존 user_id를 초기 닉네임으로 사용한다.
-    private static final int DB_VERSION = 8;
-    // my 페이지 캐릭터 상호작용을 위한 임시 캐릭터 (회원가입한 유저에게 지급)
-    private static final int[] TEMP_CHARACTER_IDS = {15, 16, 17, 18};
+    // 9: 임시로 지급하던 캐릭터 15~18 회수 (이제 서버가 조건을 판정해서 지급)
+    private static final int DB_VERSION = 9;
 
     public static final String TABLE_USER = "user";
     public static final String TABLE_RUNNING_RECORD = "running_record";
@@ -112,18 +111,6 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
                 + "PRIMARY KEY (user_id, character_id))");
     }
 
-    /** 임시 캐릭터를 유저에게 지급한다. 이미 있으면 건너뛴다 */
-    private void insertTempCharacters(SQLiteDatabase db, String userId) {
-        for (int characterId : TEMP_CHARACTER_IDS) {
-            ContentValues owned = new ContentValues();
-            owned.put("user_id", userId);
-            owned.put("character_id", characterId);
-            owned.put("acquired_date", System.currentTimeMillis());
-            db.insertWithOnConflict(TABLE_USER_CHARACTER, null, owned,
-                    SQLiteDatabase.CONFLICT_IGNORE);
-        }
-    }
-
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         // 4 → 5 → 6 → 7: 컬럼만 추가하고 러닝 기록 · 캐릭터는 유지
@@ -142,6 +129,14 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
                         + " ADD COLUMN nickname TEXT NOT NULL DEFAULT ''");
                 db.execSQL("UPDATE " + TABLE_USER
                         + " SET nickname = user_id WHERE nickname = ''");
+            }
+            if (oldVersion < 9) {
+                // 임시 지급분 회수. 대표 캐릭터였다면 비워서 다음 획득 캐릭터가 대표가 되게 함
+                db.execSQL("DELETE FROM " + TABLE_USER_CHARACTER
+                        + " WHERE character_id IN (15, 16, 17, 18)");
+                db.execSQL("UPDATE " + TABLE_USER + " SET character_id = (SELECT MIN(uc.character_id) FROM "
+                        + TABLE_USER_CHARACTER + " uc WHERE uc.user_id = " + TABLE_USER + ".user_id)"
+                        + " WHERE character_id IN (15, 16, 17, 18)");
             }
             return;
         }
@@ -234,7 +229,6 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
 
     /**
      * 회원가입. 비밀번호는 해시로 저장한다.
-     * TODO(임시): my 페이지 확인용 임시 캐릭터(15~18)를 지급하고 15번을 대표 캐릭터로 둔다
      *
      * @return 저장에 성공하면 true (이메일 중복이면 false)
      */
@@ -267,10 +261,7 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
                 user.put("password", passwordHash);
             }
 
-            user.put("character_id", TEMP_CHARACTER_IDS[0]);
             db.insertOrThrow(TABLE_USER, null, user);
-
-            insertTempCharacters(db, userId);
 
             db.setTransactionSuccessful();
             return true;

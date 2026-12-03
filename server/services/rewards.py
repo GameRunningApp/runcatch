@@ -1,7 +1,9 @@
 # main.py의 캐릭터 획득 판정(unlock_characters) · 경험치(add_exp_to_main)를 옮겨 옴
 """캐릭터 조회, 획득 판정, 경험치 지급. 지급(unlock_characters, add_exp_to_main)은 POST /runs에서만 호출한다."""
-from characters import PLACE_CONDITIONS
-from config import EXP_PER_LEVEL, now_kst
+from datetime import datetime, time, timedelta
+
+from characters import PLACE_CONDITIONS, RUN_CONDITIONS
+from config import EXP_PER_LEVEL, KST, now_kst
 from models import Character, OwnedCharacter
 
 
@@ -45,6 +47,42 @@ def place_condition_met(cur, user_id, environment, kind, value):
     return cur.fetchone()["total"] >= value
 
 
+def week_start_ms(run_date_ms):
+    """run_date가 속한 주의 월요일 0시(KST)를 epoch ms로."""
+    day = datetime.fromtimestamp(run_date_ms / 1000, KST).date()
+    monday = day - timedelta(days=day.weekday())
+    return int(datetime.combine(monday, time.min, tzinfo=KST).timestamp() * 1000)
+
+
+def run_condition_met(cur, user_id, kind, value):
+    if kind == "first":
+        cur.execute("SELECT 1 FROM running_record WHERE user_id = %s LIMIT 1", (user_id,))
+        return cur.fetchone() is not None
+    if kind == "single":
+        cur.execute(
+            "SELECT 1 FROM running_record WHERE user_id = %s AND distance >= %s LIMIT 1",
+            (user_id, value),
+        )
+        return cur.fetchone() is not None
+    # weekly_best_pace: 방금 저장한(가장 최근) 러닝이 같은 주 이전 러닝들의 최고 페이스보다 빠른지
+    cur.execute(
+        "SELECT running_number, run_date, pace FROM running_record "
+        "WHERE user_id = %s ORDER BY running_number DESC LIMIT 1",
+        (user_id,),
+    )
+    latest = cur.fetchone()
+    if latest is None or not latest["pace"] or latest["pace"] <= 0:
+        return False
+    cur.execute(
+        "SELECT MIN(pace) AS best FROM running_record "
+        "WHERE user_id = %s AND running_number < %s AND run_date >= %s AND pace > 0",
+        (user_id, latest["running_number"], week_start_ms(latest["run_date"])),
+    )
+    best = cur.fetchone()["best"]
+    # 페이스는 초/km라서 작을수록 빠름. 이번 주 첫 러닝은 비교 대상이 없어 갱신이 아님
+    return best is not None and latest["pace"] < best
+
+
 def unlock_characters(cur, user_id):
     # TODO: 연속·리그·산 캐릭터는 추후
     cur.execute("SELECT character_id FROM user_character WHERE user_id = %s", (user_id,))
@@ -60,6 +98,8 @@ def unlock_characters(cur, user_id):
             unlocked = total >= row["required_distance"]
         elif character_id in PLACE_CONDITIONS:
             unlocked = place_condition_met(cur, user_id, *PLACE_CONDITIONS[character_id])
+        elif character_id in RUN_CONDITIONS:
+            unlocked = run_condition_met(cur, user_id, *RUN_CONDITIONS[character_id])
         else:
             unlocked = False
         if unlocked:
