@@ -15,7 +15,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 
 from config import KST
-from routers import characters, community_grouping, community_raid, reactions, runs, users
+from routers import characters, community_grouping, community_raid, password_reset, reactions, runs, users
 from schema import init_schema
 from services.grouping import run_monthly_grouping
 
@@ -71,6 +71,7 @@ def home():
 
 
 app.include_router(users.router)
+app.include_router(password_reset.router)
 app.include_router(runs.router)
 app.include_router(characters.router)
 app.include_router(reactions.router)

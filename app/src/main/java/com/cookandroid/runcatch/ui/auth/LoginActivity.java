@@ -4,7 +4,6 @@ import com.cookandroid.runcatch.R;
 import com.cookandroid.runcatch.core.Session;
 import com.cookandroid.runcatch.core.local.RunCatchDbHelper;
 import com.cookandroid.runcatch.remote.RunCatchApi;
-import com.cookandroid.runcatch.remote.ServerPassword;
 import com.cookandroid.runcatch.ui.common.BaseActivity;
 import com.cookandroid.runcatch.ui.home.MainActivity;
 
@@ -33,7 +32,7 @@ import org.json.JSONObject;
  *   화면 여백 코드는 BaseActivity.applyInputScreenInsets()로 옮김
  *   임시 유저 "aaa"에 덮어쓰던 로그인을 user 테이블 비교 + Session.login()으로 바꿈
  *   간편 로그인(카카오 · 구글) : 처음이면 닉네임을 정해 서버(POST /users) · user 테이블에 가입, 이후엔 바로 로그인
- *   비밀번호 찾기 : PasswordReset (서버 역할은 그 안에 하드코딩)
+ *   비밀번호 찾기 : PasswordReset (서버 /password-reset API로 메일 인증)
  *   [로그인 다른 기기] 이메일 로그인은 서버(POST /users/login)에서 확인하고,
  *   간편 로그인은 이 기기 DB에 없으면 서버(POST /users/lookup)에서 찾아 이 기기 user 테이블에 복원
  *   → 다른 기기에서 가입한 계정으로도 로그인됨 (두 기기가 같은 서버에 연결되어 있어야 함)
@@ -143,7 +142,6 @@ public class LoginActivity extends BaseActivity {
 
         String localUserId = RunCatchDbHelper.getInstance(this).findUserId(email, password);
         if (localUserId != null) {
-            new Thread(() -> syncPasswordToServer(localUserId, email, password)).start();
             goHome(localUserId, Session.PROVIDER_EMAIL);
             return;
         }
@@ -157,13 +155,6 @@ public class LoginActivity extends BaseActivity {
                 onEmailLoginResult(email, password, account);
             });
         }).start();
-    }
-
-    private void syncPasswordToServer(String userId, String email, String password) {
-        ServerAccount account = loginOnServer(email, password);
-        if (!account.networkError && account.userId == null) {
-            ServerPassword.update(userId, password);
-        }
     }
 
     private void onEmailLoginResult(String email, String password, ServerAccount account) {

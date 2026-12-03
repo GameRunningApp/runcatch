@@ -76,6 +76,17 @@ def init_schema():
             cur.execute(
                 "ALTER TABLE `user` ADD UNIQUE KEY uq_user_nickname (nickname)"
             )
+        # 비밀번호 찾기 : 메일당 한 줄. 인증번호 · 토큰은 해시만 저장
+        # 인증 성공 후에는 code_hash를 지우고 reset_token_hash를 채움 (만료 시각도 다시 10분)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS password_reset (
+                mail             VARCHAR(255) PRIMARY KEY,
+                code_hash        CHAR(64)     NULL,
+                reset_token_hash CHAR(64)     NULL,
+                expires_at       DATETIME     NOT NULL,
+                attempts         INT          NOT NULL DEFAULT 0
+            )
+        """)
         # 앱 running_record와 같은 구조 (GPS 경로는 받지 않음)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS running_record (

@@ -31,6 +31,7 @@ FLUSH PRIVILEGES;
 ```
 
 접속 정보는 환경 변수로 바꿀 수 있습니다: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`
+비밀번호 찾기 메일은 `SMTP_USER`, `SMTP_PASSWORD`(Gmail 앱 비밀번호)로 보냅니다 (배포 서버는 `/etc/runcatch/runcatch.env`)
 (없으면 localhost:3306, runcatch / runcatch1234, DB 이름 runcatch)
 
 ## 실행 방법 (Windows)
@@ -71,6 +72,9 @@ Swagger(API 테스트): http://127.0.0.1:8000/docs
 | POST | /runs/{running_number}/reactions | 반응 추가 `{user_id, emoji}`. 같은 사람이 같은 이모지는 한 번만 |
 | DELETE | /runs/{running_number}/reactions?user_id=&emoji= | 반응 취소 |
 | POST | /runs/{running_number}/cheer | 응원하기 `{user_id}`. 한 기록에 한 사람당 한 번 |
+| POST | /password-reset/request | 비밀번호 찾기 `{mail}`. 6자리 인증번호(10분)를 메일로 발송. 404 `user_not_found`, 429 `too_soon`(1분 안에 재요청) · `code_locked`, 503 `mail_failed` |
+| POST | /password-reset/verify | `{mail, code}` → `{reset_token}` (1회용, 10분). 400 `wrong_code` · `code_expired`, 5번 틀리면 429 `code_locked` |
+| POST | /password-reset/confirm | `{reset_token, password}` 토큰이 맞을 때만 비밀번호 변경. 400 `invalid_token` |
 
 반응 · 응원 API는 모두 바뀐 뒤의 결과(`reactions`, `cheer_count`, `cheered_by_me`)를 돌려줘서, 앱은 응답으로 칩 숫자를 다시 그리면 됩니다.
 

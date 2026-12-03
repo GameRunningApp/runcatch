@@ -321,9 +321,13 @@ public class SettingsActivity extends BaseActivity {
                                 currentPassword,
                                 newPassword
                         );
-                        // [로그인 다른 기기] 서버에도 새 비밀번호 저장. 서버 연결이 안 되면 이 기기도 되돌림
-                        if (changed && ServerPassword.update(userId, newPassword)
-                                == ServerPassword.Result.NETWORK_ERROR) {
+                        // [로그인 다른 기기] 서버에도 새 비밀번호 저장. 서버에서 못 바꾸면 이 기기도 되돌림
+                        // (서버에 등록 안 된 예전 계정(NOT_ON_SERVER)만 이 기기에서만 바꿈)
+                        ServerPassword.Result server = changed
+                                ? ServerPassword.update(userId, currentPassword, newPassword)
+                                : null;
+                        if (server == ServerPassword.Result.NETWORK_ERROR
+                                || server == ServerPassword.Result.WRONG_PASSWORD) {
                             db.changePassword(userId, newPassword, currentPassword);
                             changed = false;
                         }

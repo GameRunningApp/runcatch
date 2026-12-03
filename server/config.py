@@ -31,3 +31,7 @@ EXP_PER_LEVEL = 5000
 
 # 커뮤니티 그룹 최대 인원 (sql/create_community_tables.sql 의 CHECK와 같게 유지)
 MAX_GROUP_SIZE = 20
+
+# 비밀번호 찾기 인증번호 메일 (Gmail 앱 비밀번호). 배포 서버는 /etc/runcatch/runcatch.env에서 읽음
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")

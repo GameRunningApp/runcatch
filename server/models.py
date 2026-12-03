@@ -47,7 +47,18 @@ class UserLogin(BaseModel):
 
 
 class PasswordUpdate(BaseModel):
-    # 비밀번호 찾기 · 설정 화면 비밀번호 변경
+    # 설정 화면 비밀번호 변경 (비밀번호 찾기는 /password-reset)
+    current_password: str = Field(min_length=1, max_length=64)
+    password: str = Field(**PASSWORD_FIELD)
+
+
+class PasswordResetVerify(BaseModel):
+    mail: str = Field(min_length=3, max_length=255, pattern=MAIL_PATTERN)
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class PasswordResetConfirm(BaseModel):
+    reset_token: str = Field(min_length=1, max_length=100)
     password: str = Field(**PASSWORD_FIELD)
 
 
