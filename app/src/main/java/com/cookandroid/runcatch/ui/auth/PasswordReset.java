@@ -1,5 +1,6 @@
 package com.cookandroid.runcatch.ui.auth;
 
+import com.cookandroid.runcatch.BuildConfig;
 import com.cookandroid.runcatch.core.local.RunCatchDbHelper;
 import com.cookandroid.runcatch.remote.ServerPassword;
 
@@ -63,6 +64,8 @@ final class PasswordReset {
 
     /** 비밀번호 찾기 시작. prefillEmail : 로그인 화면에 입력돼 있던 이메일 */
     static void start(Activity activity, String prefillEmail, Listener listener) {
+        // 출시용 빌드에서는 열지 않음 (인증번호를 화면에 띄우는 테스트 방식이라서). LoginActivity에서도 버튼을 숨김
+        if (!BuildConfig.DEBUG) return;
         new PasswordReset(activity, listener).showEmailDialog(prefillEmail);
     }
 
