@@ -34,7 +34,7 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
     //    4~6에서 올라올 때는 기존 데이터를 유지한다
     // 8: user 테이블에 nickname 추가. 기존 user_id를 초기 닉네임으로 사용한다.
     // 9: 임시로 지급하던 캐릭터 15~18 회수 (이제 서버가 조건을 판정해서 지급)
-    private static final int DB_VERSION = 9;
+    private static final int DB_VERSION = 10;
 
     public static final String TABLE_USER = "user";
     public static final String TABLE_RUNNING_RECORD = "running_record";
@@ -99,6 +99,7 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
                 + "sequence INTEGER NOT NULL, "
                 + "latitude REAL, "
                 + "longitude REAL, "
+                + "elapsed_ms INTEGER, "
                 + "PRIMARY KEY (running_number, sequence))");
 
         // 유저가 획득한 캐릭터. character_id는 RunCharacter.id
@@ -137,6 +138,9 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
                 db.execSQL("UPDATE " + TABLE_USER + " SET character_id = (SELECT MIN(uc.character_id) FROM "
                         + TABLE_USER_CHARACTER + " uc WHERE uc.user_id = " + TABLE_USER + ".user_id)"
                         + " WHERE character_id IN (15, 16, 17, 18)");
+            }
+            if (oldVersion < 10) {
+                db.execSQL("ALTER TABLE " + TABLE_GPS_POINT + " ADD COLUMN elapsed_ms INTEGER");
             }
             return;
         }
@@ -177,6 +181,9 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
                 point.put("sequence", i + 1);
                 point.put("latitude", points.get(i).latitude);
                 point.put("longitude", points.get(i).longitude);
+                if (points.get(i).elapsedMillis >= 0) {
+                    point.put("elapsed_ms", points.get(i).elapsedMillis);
+                }
                 db.insertOrThrow(TABLE_GPS_POINT, null, point);
             }
 
@@ -514,6 +521,20 @@ public class RunCatchDbHelper extends SQLiteOpenHelper {
             }
         }
         return runs;
+    }
+
+    public List<GpsPoint> getGpsPoints(long runningNumber) {
+        List<GpsPoint> points = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT latitude, longitude, elapsed_ms FROM " + TABLE_GPS_POINT
+                        + " WHERE running_number = ? ORDER BY sequence",
+                new String[]{String.valueOf(runningNumber)})) {
+            while (c.moveToNext()) {
+                long elapsed = c.isNull(2) ? -1 : c.getLong(2);
+                points.add(new GpsPoint(c.getDouble(0), c.getDouble(1), elapsed));
+            }
+        }
+        return points;
     }
 
     /** 모든 러닝 시작 시각 (최신순). 연속 러닝 일수 계산용 */
