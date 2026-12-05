@@ -1,4 +1,3 @@
-
 package com.cookandroid.runcatch.ui.settings;
 
 import android.content.Intent;
@@ -65,6 +64,20 @@ public class SettingsActivity extends BaseActivity {
         TextView appInfoButton = findViewById(R.id.appInfoButton);
         appInfoButton.setOnClickListener(v -> {
             Intent intent = new Intent(SettingsActivity.this, AppInfoActivity.class);
+            startActivity(intent);
+        });
+
+        // 러닝 설정 버튼
+        TextView runningSettingsButton = findViewById(R.id.runningSettingsButton);
+        runningSettingsButton.setOnClickListener(v -> {
+            Intent intent = new Intent(SettingsActivity.this, RunningSettingsActivity.class);
+            startActivity(intent);
+        });
+
+        // 알림 설정 버튼
+        TextView notificationSettingsButton = findViewById(R.id.notificationSettingsButton);
+        notificationSettingsButton.setOnClickListener(v -> {
+            Intent intent = new Intent(SettingsActivity.this, NotificationSettingsActivity.class);
             startActivity(intent);
         });
     }
