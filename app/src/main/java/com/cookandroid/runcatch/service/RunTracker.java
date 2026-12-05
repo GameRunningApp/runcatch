@@ -53,6 +53,10 @@ final class RunTracker {
     private long lastFixNanos;
     private Location previous;
     private float meters;
+
+    // 마지막으로 진동한 거리 구간 번호
+    private int lastVibrationMilestone;
+
     /** km/h */
     private float maxSpeed;
     /** 경로가 바뀔 때마다 증가. 화면이 다시 그릴지 판단할 때 씀 */
@@ -152,6 +156,20 @@ final class RunTracker {
 
     float meters() {
         return meters;
+    }
+
+    // 설정한 거리 구간을 새로 통과했는지 확인
+    boolean consumeVibrationMilestone(int intervalMeters) {
+        if (intervalMeters <= 0) return false;
+
+        int reachedMilestone = (int) (meters / intervalMeters);
+
+        if (reachedMilestone > lastVibrationMilestone) {
+            lastVibrationMilestone = reachedMilestone;
+            return true;
+        }
+
+        return false;
     }
 
     /** 평균 페이스 (초/km). 거리가 0이면 0. 측정 중 표시와 DB 기록이 같은 식을 쓴다 */
