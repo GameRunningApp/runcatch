@@ -4,6 +4,7 @@ import com.cookandroid.runcatch.core.domain.RunRecord;
 import com.cookandroid.runcatch.environment.EnvironmentDataLoader;
 import com.cookandroid.runcatch.environment.EnvironmentFeature;
 import com.cookandroid.runcatch.format.RunFormat;
+import com.cookandroid.runcatch.ui.settings.RunningSettings;
 
 import android.Manifest;
 import android.app.Service;
@@ -15,6 +16,8 @@ import android.os.Binder;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 
 import androidx.core.content.ContextCompat;
 
@@ -40,6 +43,7 @@ import java.util.List;
  *   쓰이지 않던 getMeters(), getRunStartTime(), getMaxSpeed() 삭제
  */
 public class RunningService extends Service {
+
     public static final String START = "com.cookandroid.runcatch.START";
     public static final String PAUSE = "com.cookandroid.runcatch.PAUSE";
     public static final String RESUME = "com.cookandroid.runcatch.RESUME";
@@ -89,7 +93,18 @@ public class RunningService extends Service {
             if (!active || tracker.isPaused()) return;
 
             for (Location location : result.getLocations()) {
-                if (tracker.add(location)) error = null;
+                if (tracker.add(location)) {
+                    error = null;
+
+                    // 거리 도달 진동 설정 확인
+                    if (RunningSettings.isVibrationEnabled(RunningService.this)) {
+                        int interval = RunningSettings.getVibrationInterval(RunningService.this);
+
+                        if (tracker.consumeVibrationMilestone(interval)) {
+                            vibrateForDistance();
+                        }
+                    }
+                }
             }
 
             updateNotification();
@@ -258,6 +273,24 @@ public class RunningService extends Service {
 
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
+    }
+
+    // 거리 도달 시 진동
+    private void vibrateForDistance() {
+        Vibrator vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+
+        if (vibrator == null || !vibrator.hasVibrator()) return;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(
+                    VibrationEffect.createOneShot(
+                            250,
+                            VibrationEffect.DEFAULT_AMPLITUDE
+                    )
+            );
+        } else {
+            vibrator.vibrate(250);
+        }
     }
 
     private void updateNotification() {
