@@ -8,9 +8,15 @@ public class GpsPoint {
 
     public final double latitude;
     public final double longitude;
+    public final long elapsedMillis;
 
     public GpsPoint(double latitude, double longitude) {
+        this(latitude, longitude, -1);
+    }
+
+    public GpsPoint(double latitude, double longitude, long elapsedMillis) {
         this.latitude = latitude;
         this.longitude = longitude;
+        this.elapsedMillis = elapsedMillis;
     }
 }

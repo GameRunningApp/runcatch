@@ -32,18 +32,13 @@ public class RecordActivity extends BaseActivity {
     private static final int MAX_BAR_HEIGHT_DP = 64;
     private static final int MIN_BAR_HEIGHT_DP = 4;
 
-    private static final float[] SAMPLE_DISTANCES = {
-            0f, 0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 4.5f, 5.0f};
-    private static final float[] SAMPLE_PACE_SECONDS = {
-            332f, 326f, 318f, 316f, 320f, 324f, 331f, 349f, 366f, 371f, 368f};
-
-
     private List<RunRecord> records;
     private final float[][] chartSeries = new float[RunChartView.Metric.values().length][];
     private TextView[] xAxisTabs;
     private TextView[] yAxisTabs;
     private RunChartView.Metric xMetric = RunChartView.Metric.DISTANCE;
     private RunChartView.Metric yMetric = RunChartView.Metric.PACE;
+    private String chartRunLabel = "";
     private boolean expanded = false;
 
     @Override
@@ -125,7 +120,17 @@ public class RecordActivity extends BaseActivity {
     }
 
     private void setupRunChart() {
-        buildChartSeries(SAMPLE_DISTANCES, SAMPLE_PACE_SECONDS);
+        RunCatchDbHelper db = RunCatchDbHelper.getInstance(this);
+        List<RunRecord> latestRuns = db.getRecentRuns(Session.userId(this), 1);
+        RunPaceSeries series = RunPaceSeries.empty();
+        if (!latestRuns.isEmpty()) {
+            RunRecord latest = latestRuns.get(0);
+            series = RunPaceSeries.from(db.getGpsPoints(latest.runningNumber));
+            Calendar cal = Calendar.getInstance();
+            cal.setTimeInMillis(latest.runDate);
+            chartRunLabel = (cal.get(Calendar.MONTH) + 1) + "/" + cal.get(Calendar.DAY_OF_MONTH) + " 러닝 · ";
+        }
+        buildChartSeries(series.distanceKm, series.paceSeconds);
 
         xAxisTabs = new TextView[]{
                 findViewById(R.id.xDistanceTab),
@@ -192,7 +197,12 @@ public class RecordActivity extends BaseActivity {
         runChart.setData(chartSeries[x.ordinal()], chartSeries[y.ordinal()], x, y);
         chartSummaryText.setText(chartSummary(y));
 
-        String description = x.label + "에 따른 " + y.label + " 변화";
+        if (chartSeries[RunChartView.Metric.DISTANCE.ordinal()].length < 2) {
+            chartDescriptionText.setText("러닝을 기록하면 구간별 변화를 볼 수 있어요");
+            return;
+        }
+
+        String description = chartRunLabel + x.label + "에 따른 " + y.label + " 변화";
         if (y == RunChartView.Metric.PACE) {
             description += " · 위로 갈수록 빨라요";
         }

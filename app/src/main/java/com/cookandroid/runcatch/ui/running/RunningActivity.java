@@ -273,6 +273,12 @@ public class RunningActivity extends AppCompatActivity {
         else service.pauseRun();
         render();
     }
+
+    private long locationMillis(Location location) {
+        long nanos = location.getElapsedRealtimeNanos();
+        return nanos > 0 ? nanos / 1_000_000L : location.getTime();
+    }
+
     private void StopRunning() {
         // [추가] 기록을 먼저 일시정지하고 마지막 좌표까지
         // 기존 저장용 변수에 옮깁니다.
@@ -304,8 +310,17 @@ public class RunningActivity extends AppCompatActivity {
         //러닝 기록 DB 저장
         // core 모듈은 MapLibre에 의존하지 않으므로 좌표 타입만 변환합니다.
         List<GpsPoint> points = new ArrayList<>();
-        for (LatLng point : recordedPoints) {
-            points.add(new GpsPoint(point.getLatitude(), point.getLongitude()));
+        long movingMillis = 0;
+        for (List<Location> segment : service.getRoute()) {
+            if (segment.isEmpty()) continue;
+            long segmentStart = locationMillis(segment.get(0));
+            long segmentEnd = segmentStart;
+            for (Location point : segment) {
+                segmentEnd = Math.max(segmentEnd, locationMillis(point));
+                points.add(new GpsPoint(point.getLatitude(), point.getLongitude(),
+                        movingMillis + segmentEnd - segmentStart));
+            }
+            movingMillis += segmentEnd - segmentStart;
         }
         // [추가] 서비스에서 집계한 최종 환경을 기록 저장과 보상 요청에 전달합니다.
         final String finalEnvironment = service.getFinalEnvironment();
